@@ -22,6 +22,27 @@ const GLIDE = 2.2, WARP_RISE = 3, PUSH_IN = 20, WHEEL = 9, MAX_SPEED = 5000, STE
 const SPIN_SLOW = 3.2, KEY_TURN = 0.12, CLICK_PX = 6;
 const TEX_W = 512;            // textures are made this wide at most: sharp at field size, quick to upload
 
+const GRAIN_FN = `
+uniform vec2 uRes, uLook; uniform float uTravel, uDpr, uGrain; uniform vec3 uInk2;
+float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+// one sheet of grain: a soft dot in a few of the cells, the sheet slid by the look and grown by the flying at its own rate
+float sheet(vec2 px, float cell, float rate, float keep, float seed) {
+  float t = mod(uTravel * rate * 0.00025, 0.6931), zoom = exp(t);
+  vec2 c = uRes * 0.5 / uDpr;
+  vec2 p = (px - c) / zoom + c + uLook * rate;
+  vec2 id = floor(p / cell), f = fract(p / cell) - 0.5;
+  float on = step(1.0 - keep, hash(id + seed));
+  float dotm = smoothstep(0.5, 0.15, length(f));
+  float edge = smoothstep(0.0, 0.15, t / 0.6931) * smoothstep(1.0, 0.85, t / 0.6931);   // a sheet fades as it wraps
+  return on * dotm * (0.5 + 0.5 * hash(id + seed + 7.0)) * mix(0.3, 1.0, edge);
+}
+vec3 grainy(vec3 bg) {
+  if (uGrain <= 0.0) return bg;
+  vec2 px = gl_FragCoord.xy / uDpr;
+  float g = max(max(sheet(px, 2.0, 0.35, 0.035, 1.0), sheet(px, 3.0, 0.75, 0.018, 11.0) * 0.85), sheet(px, 4.0, 1.3, 0.009, 23.0) * 0.7);
+  return mix(bg, uInk2, g * uGrain);
+}`;
+
 const VERT = `#version 300 es
 in vec3 aMid; in vec2 aCorner; in vec2 aUv;
 uniform vec3 uCam, uRight, uUp, uFwd; uniform float uL, uF, uNear; uniform vec2 uHalf;
@@ -40,12 +61,13 @@ precision highp float;
 in vec2 vUv; in float vDist;
 uniform sampler2D uTex; uniform int uMode; uniform vec3 uWell, uBg; uniform vec4 uFade;
 out vec4 o;
+${GRAIN_FN}
 void main() {
   float far = clamp((uFade.y - vDist) / (uFade.y - uFade.x), 0.0, 1.0);
   float fade = (1.0 - (1.0 - far) * (1.0 - far)) * clamp((vDist - uFade.z) / (uFade.w - uFade.z), 0.0, 1.0);
   if (fade <= 0.0) discard;
   vec3 c = uMode == 0 ? uWell : texture(uTex, vUv).rgb;
-  o = vec4(mix(uBg, c, fade), 1.0);
+  o = vec4(mix(grainy(uBg), c, fade), 1.0);
 }`;
 const POST_VERT = `#version 300 es
 out vec2 vQ;
@@ -57,6 +79,44 @@ void main() {
   float r2 = (vQ.x * vQ.x * uA * uA + vQ.y * vQ.y) / (uA * uA + 1.0);
   o = texture(uScene, vQ * (1.0 + uK * r2) * 0.5 + 0.5);
 }`;
+
+// Parallax noise, two kinds (opts.noise): "dust" is specks placed in the space itself, so the near ones slide past
+// and the far ones hang still; "grain" is three sheets of paper grain behind the pictures, each moving at its own rate.
+const DUST = 16000;            // specks in the cube
+const DUST_VERT = `#version 300 es
+in vec3 aP; in float aS;
+uniform vec3 uCam, uRight, uUp, uFwd; uniform float uL, uF, uNear, uDpr; uniform vec2 uHalf;
+out float vDist; out float vK;
+void main() {
+  vec3 rel = mod(aP - uCam + 0.5 * uL, uL) - 0.5 * uL;
+  vDist = length(rel);
+  float zc = dot(rel, uFwd);
+  if (zc < uNear * 0.5) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; return; }
+  vec2 xy = vec2(dot(rel, uRight), dot(rel, uUp));
+  float px = aS * uF / zc;                       // size in CSS pixels, shrinking with distance
+  vK = clamp(px, 0.0, 1.0);                      // a speck smaller than a pixel prints lighter, not smaller
+  gl_PointSize = clamp(px, 1.0, 3.2) * uDpr;
+  gl_Position = vec4(xy * uF / zc / uHalf, clamp(vDist / (0.5 * uL) * 2.0 - 1.0, -1.0, 1.0), 1.0);
+}`;
+const DUST_FRAG = `#version 300 es
+precision highp float;
+in float vDist; in float vK;
+uniform vec3 uInk, uBg; uniform vec4 uFade; uniform float uAmt;
+out vec4 o;
+void main() {
+  vec2 q = gl_PointCoord * 2.0 - 1.0; if (dot(q, q) > 1.0) discard;
+  float far = clamp((uFade.y - vDist) / (uFade.y - uFade.x), 0.0, 1.0);
+  float fade = (1.0 - (1.0 - far) * (1.0 - far)) * clamp((vDist - uFade.z * 0.5) / (uFade.w - uFade.z), 0.0, 1.0);
+  if (fade <= 0.0) discard;
+  o = vec4(mix(uBg, uInk, fade * vK * uAmt), 1.0);
+}`;
+
+const GRAIN_FRAG = `#version 300 es
+precision highp float;
+uniform vec3 uBg;
+out vec4 o;
+${GRAIN_FN}
+void main() { o = vec4(grainy(uBg), 1.0); }`;
 
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -72,6 +132,7 @@ function rgb(css) {
 }
 
 export function createField(canvas, items, opts = {}) {
+  const NOISE_AMT = opts.noiseAmt ?? (opts.noise === "dust" ? 0.8 : 0.4);
   const CALM = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const gl = canvas.getContext("webgl2", { antialias: true, alpha: false, powerPreference: "high-performance" });
   if (!gl) throw new Error("no WebGL 2");
@@ -87,9 +148,17 @@ export function createField(canvas, items, opts = {}) {
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
     return p;
   }
+  const GU = ["uRes", "uLook", "uTravel", "uDpr", "uGrain", "uInk2"];
   const prog = program(VERT, FRAG), post = program(POST_VERT, POST_FRAG);
+  const NOISE = opts.noise || "off";
+  const dustProg = NOISE === "dust" ? program(DUST_VERT, DUST_FRAG) : null;
+  const grainProg = NOISE === "grain" ? program(POST_VERT, GRAIN_FRAG) : null;
+  const D = {}, G = {};
+  if (dustProg) for (const n of ["uCam", "uRight", "uUp", "uFwd", "uL", "uF", "uNear", "uDpr", "uHalf", "uInk", "uBg", "uFade", "uAmt"]) D[n] = gl.getUniformLocation(dustProg, n);
+  if (grainProg) for (const n of ["uBg", ...GU]) G[n] = gl.getUniformLocation(grainProg, n);
+  const grainUniforms = (L2, cw, ch, dpr) => { gl.uniform2f(L2.uRes, cw, ch); gl.uniform2f(L2.uLook, look[0], look[1]); gl.uniform1f(L2.uTravel, travel); gl.uniform1f(L2.uDpr, dpr); gl.uniform1f(L2.uGrain, grainProg ? NOISE_AMT : 0); gl.uniform3f(L2.uInk2, ...ink); };
   const U = {}, P = {};
-  for (const n of ["uCam", "uRight", "uUp", "uFwd", "uL", "uF", "uNear", "uHalf", "uTex", "uMode", "uWell", "uBg", "uFade"]) U[n] = gl.getUniformLocation(prog, n);
+  for (const n of ["uCam", "uRight", "uUp", "uFwd", "uL", "uF", "uNear", "uHalf", "uTex", "uMode", "uWell", "uBg", "uFade", ...GU]) U[n] = gl.getUniformLocation(prog, n);
   for (const n of ["uScene", "uK", "uA"]) P[n] = gl.getUniformLocation(post, n);
 
   // ---------- the sky ----------
@@ -108,6 +177,19 @@ export function createField(canvas, items, opts = {}) {
     const loc = gl.getAttribLocation(prog, name); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, gl.FLOAT, false, STRIDE, off);
   });
   const postVao = gl.createVertexArray();
+  let dustVao = null;
+  if (dustProg) {
+    // specks spread evenly through the same endless cube, a few a little bigger so depth reads
+    const v = new Float32Array(DUST * 4);
+    let sd = 99; const rnd = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };   // own numbers, so the sky is the same with or without dust
+    for (let i = 0; i < DUST; i++) { v[i * 4] = rnd() * L; v[i * 4 + 1] = rnd() * L; v[i * 4 + 2] = rnd() * L; v[i * 4 + 3] = rnd() < .15 ? 6 : 2.8; }
+    dustVao = gl.createVertexArray(); gl.bindVertexArray(dustVao);
+    const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, v, gl.STATIC_DRAW);
+    const lp = gl.getAttribLocation(dustProg, "aP"), ls = gl.getAttribLocation(dustProg, "aS");
+    gl.enableVertexAttribArray(lp); gl.vertexAttribPointer(lp, 3, gl.FLOAT, false, 16, 0);
+    gl.enableVertexAttribArray(ls); gl.vertexAttribPointer(ls, 1, gl.FLOAT, false, 16, 12);
+    gl.bindVertexArray(vao);
+  }
 
   function scatter() {
     const cells = Array.from({ length: n ** 3 }, (_, i) => i);
@@ -189,20 +271,22 @@ export function createField(canvas, items, opts = {}) {
     return (target = { w, h, fb, depth, tex });
   }
 
-  let bg = [1, 1, 1], well = [.94, .94, .94];
+  let bg = [1, 1, 1], well = [.94, .94, .94], ink = [.43, .43, .43];
   function colours(th) {
     bg = rgb(th.bg);
-    const ink = rgb(th.ink);
+    ink = rgb(th.ink);
     well = bg.map((b, i) => b + (ink[i] - b) * .12);
   }
   colours(opts.theme);
 
   // ---------- moving ----------
   let W = 0, H = 0, F = 1, running = false, raf = 0, last = 0;
+  let travel = 0, look = [0, 0];
   let speed = 0, accel = 0, pushing = 0, spin = [0, 0], warpUntil = 0, drift = !CALM;
 
   function turn(dx, dy) {
     const a = dx / F, b = dy / F, { r, u, f } = view;
+    look[0] += dx; look[1] -= dy;
     const f1 = f.map((x, k) => x * Math.cos(a) - r[k] * Math.sin(a));
     const f2 = f1.map((x, k) => x * Math.cos(b) + u[k] * Math.sin(b));
     const u2 = u.map((x, k) => x * Math.cos(b) - f1[k] * Math.sin(b));
@@ -239,7 +323,7 @@ export function createField(canvas, items, opts = {}) {
       const take = Math.abs(pushing) < 1 ? pushing : pushing * (1 - Math.exp(-PUSH_IN * dt));
       pushing -= take; speed = Math.max(-MAX_SPEED, Math.min(MAX_SPEED, speed + take));
     }
-    if (speed) cam = cam.map((c, k) => mod(c + view.f[k] * speed * dt, L));
+    if (speed) { cam = cam.map((c, k) => mod(c + view.f[k] * speed * dt, L)); travel += speed * dt; }
     if (spin[0] || spin[1]) {
       turn(spin[0] * dt, spin[1] * dt);
       spin = spin.map(v => v * Math.exp(-SPIN_SLOW * dt));
@@ -259,6 +343,13 @@ export function createField(canvas, items, opts = {}) {
     gl.bindVertexArray(vao);
     gl.clearColor(...bg, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    if (grainProg) {
+      gl.disable(gl.DEPTH_TEST); gl.useProgram(grainProg); gl.bindVertexArray(postVao);
+      gl.uniform3f(G.uBg, ...bg); grainUniforms(G, cw, ch, dpr);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.enable(gl.DEPTH_TEST); gl.useProgram(prog); gl.bindVertexArray(vao);
+    }
+    grainUniforms(U, cw, ch, dpr);
     gl.uniform3f(U.uCam, ...cam);
     gl.uniform3f(U.uRight, ...view.r);
     gl.uniform3f(U.uUp, ...view.u);
@@ -278,6 +369,13 @@ export function createField(canvas, items, opts = {}) {
       gl.uniform1i(U.uMode, p.tex ? 1 : 0);
       gl.drawArrays(gl.TRIANGLES, i * copies * 6, copies * 6);
     });
+    if (dustProg) {
+      gl.useProgram(dustProg); gl.bindVertexArray(dustVao);
+      gl.uniform3f(D.uCam, ...cam); gl.uniform3f(D.uRight, ...view.r); gl.uniform3f(D.uUp, ...view.u); gl.uniform3f(D.uFwd, ...view.f);
+      gl.uniform1f(D.uL, L); gl.uniform1f(D.uF, F); gl.uniform1f(D.uNear, NEAR[0]); gl.uniform1f(D.uDpr, dpr); gl.uniform2f(D.uHalf, W / 2, H / 2);
+      gl.uniform3f(D.uInk, ...ink); gl.uniform3f(D.uBg, ...bg); gl.uniform4f(D.uFade, L / 2 * FAR_FADE, L / 2, NEAR[0], NEAR[1]); gl.uniform1f(D.uAmt, NOISE_AMT);
+      gl.drawArrays(gl.POINTS, 0, DUST);
+    }
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, cw, ch);
