@@ -28,6 +28,10 @@ const pieces = [
   ...S.fiction.map(f => ({ section: "fiction", id: f.id, title: f.title, kind: f.kind, sub: f.line, sort: f.date, meta: `${f.kind} · ${fmtDate(f.date)}`, data: f })),
   ...S.ideas.map(f => ({ section: "ideas", id: f.id, title: f.title, kind: f.kind, sub: f.line, sort: f.date, meta: `${f.kind} · ${fmtDate(f.date)}`, data: f }))
 ];
+// one order everywhere (menu, grid, labels): newest first within each section
+const SEC_I = { work: 0, fiction: 1, ideas: 2 };
+pieces.sort((a, b) => SEC_I[a.section] - SEC_I[b.section] || b.sort.localeCompare(a.sort));
+const order = p => { const l = pieces.filter(x => x.section === p.section); return `${count(l.indexOf(p) + 1)}/${count(l.length)}`; };
 const byKey = new Map(pieces.map(p => [`${p.section}/${p.id}`, p]));
 
 // The pictures of a piece, in order: reels, posts, before and after, or its poster
@@ -135,7 +139,7 @@ const topSpecs = (crumbs, right) => `<div class="specs top"><span class="crumbs"
 function readWork(p) {
   const w = p.data;
   let x = topSpecs(`<a href="#/">Home</a> / <a href="#/work">Work</a> / ${esc(w.client)}`, dot(p.sort)) +
-    vert([`Work · ${count(S.work.findIndex(x => x.id === w.id) + 1)}/${count(S.work.length)}`, w.kind, w.years || dot(p.sort)]) +
+    vert([`Work · ${order(p)}`, w.kind, w.years || dot(p.sort)]) +
     `<h1 class="big">${esc(w.client.toLowerCase())}<sup>(${esc(w.kind)})</sup></h1>
     <div class="specs"><span>${esc(w.show)}</span><span>${esc(w.role || "")}</span><span>${esc(w.years || "")}</span></div>`;
   if (w.hero) x += `<div class="hero-stat"><span class="n big">${esc(w.hero[0])}</span><span class="w">${esc(w.hero[1])}</span></div>`;
@@ -162,7 +166,7 @@ function readWork(p) {
 function readPiece(p) {
   const d = p.data, sec = SECTIONS[p.section];
   return topSpecs(`<a href="#/">Home</a> / <a href="#/${p.section}">${sec}</a> / ${esc(d.title)}`, dot(d.date)) +
-    vert([`${sec} · ${count(pieces.filter(x => x.section === p.section).findIndex(x => x.id === p.id) + 1)}/${count(pieces.filter(x => x.section === p.section).length)}`, d.kind, dot(d.date)]) +
+    vert([`${sec} · ${order(p)}`, d.kind, dot(d.date)]) +
     `<h1 class="big ${d.title.length > 18 ? "long" : ""}">${esc(d.title.toLowerCase())}<sup>(${esc(d.kind)})</sup></h1>
     <div class="specs"><span>${esc(sec)}</span><span>${esc(d.kind)}</span><span>${dot(d.date)}</span><span>${Math.max(1, Math.round(d.body.join(" ").split(/\s+/).length / 200))} min read</span></div>
     <div class="cover-big poster-big" data-i="0"></div>
@@ -244,6 +248,7 @@ function showPic(k) {
   const rows = p.section === "work"
     ? [["Client", d.client], ["Kind", d.kind], ["Numbers", x.num], ["Picture", `${k + 1} of ${pics.length}`]]
     : [["Kind", d.kind], ["When", fmtDate(d.date)], ...d.facts.slice(0, 2)];
+  if (p.section === "work") rows[2][0] = "This clip";
   $("#v-side").innerHTML = `<div class="specs"><span>${esc(SECTIONS[p.section])}</span><span>${dot(p.sort)}</span></div>
     <h2 class="big">${esc(p.title.toLowerCase())}</h2>
     <div class="specs"><span>${esc(p.meta)}</span></div>
@@ -350,7 +355,8 @@ async function boot() {
   // field items: every picture of every piece
   const items = [];
   // frames that read as a blur at field size stay on their page but leave the field
-  const FIELD_SKIP = new Set(["mmh_DOvSTHYiFup"]);
+  // analytics screenshots read as dashboards, not covers, so they stay on their page
+  const FIELD_SKIP = new Set(["mmh_DOvSTHYiFup", ...((S.work.find(w => w.id === "aakash") || {}).beforeAfter || []).map(b => b[0])]);
   pieces.forEach(p => picturesOf(p).forEach((x, k) => {
     if (FIELD_SKIP.has(x.id)) return;
     if (x.kind === "poster") items.push({ id: p.id, section: p.section, title: p.title, kind: p.meta, canvas: poster(p.data, p.section), ar: .8, p, k, weight: 1.15 });

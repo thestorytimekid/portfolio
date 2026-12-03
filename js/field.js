@@ -20,7 +20,8 @@ void main() {
   vec2 hs = vec2(aspect, 1.0) * .5;
   vec2 p = (vUv - .5) * vec2(aspect, 1.0);
   float r = .016;
-  float d = length(max(abs(p) - hs + r, 0.0)) - r;
+  vec2 q = abs(p) - hs + r;
+  float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; // true signed distance, inside too
   float aa = fwidth(d) * 1.2;
   float inside = 1.0 - smoothstep(-aa, aa, d);
   if (inside < .01) discard;
@@ -200,9 +201,11 @@ export function createField(canvas, items, opts = {}) {
       const near = Math.min(1, Math.max(0, (BOX.gone - c.g.position.z) / .6));
       // keep the whole card inside the frame at its depth
       const d = -c.g.position.z, hh = d * TAN, hw = hh * camera.aspect, sc = c.g.scale.x || c.base;
-      c.g.position.x = c.u * Math.max(0, hw * .96 - c.w * sc / 2);
-      c.g.position.y = c.v * Math.max(0, hh * .86 - c.h * sc / 2) - hh * .02;
-      c.pic.material.uniforms.alpha.value = near * (c.dim ?? 1);
+      const grow = 1.12 * 1.32; // room for the pop and the hover lift
+      c.g.position.x = c.u * Math.max(0, hw * .94 - c.w * sc * grow / 2);
+      c.g.position.y = c.v * Math.max(0, hh * .84 - c.h * sc * grow / 2) - hh * .02;
+      // a card about to pass the camera cuts out on a frame, never fades into a ghost
+      c.pic.material.uniforms.alpha.value = near >= 1 ? 1 : 0;
     }
 
     // stepped: everything that is a "move" of the paper happens on whole 12 fps frames
@@ -218,7 +221,7 @@ export function createField(canvas, items, opts = {}) {
         // lift steps a third at a time
         if (c.lift !== c.liftT) c.lift = Math.max(0, Math.min(1, c.lift + (c.liftT > c.lift ? 1 / 3 : -1 / 3)));
         // staging: while one card is the hero, the rest step back a little (72%) in two frames, and come back in one
-        const dimT = hovered && c !== hovered ? .72 : 1;
+        const dimT = 1; // critics: see-through dimming muddied the pile, so other cards stay solid
         c.dim = c.dim ?? 1;
         if (c.dim !== dimT) c.dim = dimT < c.dim ? Math.max(dimT, c.dim - .22) : Math.min(dimT, c.dim + .33);
         // pop in out of the fog: 0, 112%, 100%

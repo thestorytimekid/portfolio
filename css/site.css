@@ -85,8 +85,8 @@ img, video, canvas { display: block; max-width: 100%; }
 
 /* Left */
 .brand { padding: 16px 20px 18px; border-bottom: var(--rule); position: relative; }
-.brand .specs { justify-content: space-between; margin-bottom: 26px; color: var(--ink); }
-.logo { display: block; font-size: 74px; }
+.brand .specs { justify-content: space-between; margin-bottom: 18px; color: var(--ink); }
+.logo { display: block; font-size: 64px; }
 .logo span { display: block; }
 .logo .art { color: var(--accent); font-size: 22px; letter-spacing: -.04em; display: inline; vertical-align: top; margin-left: 4px; }
 .bio { margin: 18px 0 14px; font-size: 13.5px; line-height: 1.34; color: var(--text); }
@@ -98,10 +98,10 @@ img, video, canvas { display: block; max-width: 100%; }
 .icon-btn svg { width: 17px; height: 17px; }
 
 .tree { padding: 12px 10px 28px; flex: 1; color: var(--ink); }
-.tree a, .tree summary { display: flex; align-items: baseline; gap: 8px; padding: 3px 10px; font-size: 14.5px; cursor: pointer; list-style: none; border-radius: 4px; }
+.tree a, .tree summary { display: flex; align-items: baseline; gap: 8px; padding: 2px 10px; font-size: 14.5px; cursor: pointer; list-style: none; border-radius: 4px; }
 .tree summary::-webkit-details-marker { display: none; }
 .tree .count { margin-left: auto; font-size: 12px; font-variant-numeric: tabular-nums; font-weight: 500; }
-.tree details { margin-top: 10px; }
+.tree details { margin-top: 6px; }
 .tree summary, .tree .home { font-weight: 600; text-transform: lowercase; letter-spacing: -.055em; font-size: 26px; line-height: 1; padding: 5px 10px 3px; }
 .tree summary .box { width: 15px; height: 15px; border: 1.5px solid currentColor; border-radius: 99px; position: relative; flex: none; align-self: center; }
 .tree summary .box::before, .tree summary .box::after { content: ""; position: absolute; background: currentColor; left: 3px; right: 3px; top: 5.5px; height: 1.5px; }
@@ -140,7 +140,7 @@ img, video, canvas { display: block; max-width: 100%; }
 .card .row span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card .kind { margin-top: 4px; }
 .card h3 { margin: 6px 0 0; font-size: 28px; font-weight: 600; letter-spacing: -.055em; line-height: .9; }
-.card .stat { position: absolute; left: 10px; bottom: 10px; z-index: 2; background: var(--bg); color: var(--ink); border-radius: 999px; padding: 4px 10px; font-size: 12px; font-weight: 600; }
+.card .stat { position: absolute; left: 10px; bottom: 10px; z-index: 2; background: transparent; color: #fff; border: 1.5px solid #fff; border-radius: 999px; padding: 4px 10px; font-size: 12px; font-weight: 600; }
 .card .pic { transition: transform calc(var(--frame) * 2) steps(2, jump-end), outline-color 0s; outline: 3px solid transparent; outline-offset: 4px; }
 .card:hover .pic { transform: translateY(-5px); }
 .card:hover .pic, .card[aria-current="true"] .pic { outline-color: var(--blue); }
@@ -173,7 +173,7 @@ img, video, canvas { display: block; max-width: 100%; }
 .feed .item h3 { margin: 2px 0 6px; font-size: 22px; font-weight: 600; letter-spacing: -.055em; line-height: .92; }
 .feed .item.lead-item h3 { font-size: 30px; }
 .feed .item .specs { gap: 2px 14px; }
-.feed .item .num { display: inline-flex; margin-top: 8px; border: 1.5px solid var(--ink); border-radius: 999px; padding: 2px 9px; font-size: 12px; font-weight: 600; }
+.feed .item .num { display: inline-flex; max-width: 100%; margin-top: 8px; border: 1.5px solid var(--ink); border-radius: 999px; padding: 2px 9px; font-size: 12px; font-weight: 600; }
 .feed .item .star { font-weight: 700; color: var(--accent); }
 .feed .empty { padding: 20px 4px; }
 
@@ -245,8 +245,8 @@ img, video, canvas { display: block; max-width: 100%; }
 /* Viewer */
 .viewer { width: min(1320px, 94vw); height: min(860px, 92vh); padding: 0; border: 1.5px solid var(--ink); border-radius: 18px; background: var(--bg); color: var(--ink); overflow: hidden; }
 .viewer::backdrop { background: var(--bg); }
-.viewer[open] { display: grid; grid-template-columns: 1fr 390px; }
-.v-main { display: grid; grid-template-rows: 1fr 110px; min-width: 0; border-right: var(--rule); }
+.viewer[open] { display: grid; grid-template-columns: 1fr 390px; grid-template-rows: 100%; }
+.v-main { display: grid; grid-template-rows: minmax(0, 1fr) 110px; min-width: 0; min-height: 0; border-right: var(--rule); }
 .v-pic { outline: none; position: relative; display: grid; place-items: center; overflow: hidden; min-height: 0;
   background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 64px 64px; }
 .v-pic video, .v-pic img, .v-pic canvas { max-height: calc(100% - 48px); max-width: calc(100% - 140px); width: auto; border-radius: var(--round); }
@@ -350,12 +350,13 @@ img, video, canvas { display: block; max-width: 100%; }
 .hero-stat .w::before { content: "*"; color: var(--accent); font-weight: 700; font-size: 26px; display: block; line-height: .6; margin-bottom: 8px; }
 
 /* Viewer video: our own quiet controls instead of the browser's */
-.v-video { position: relative; height: calc(100% - 48px); display: grid; place-items: center; }
+.v-video { position: relative; height: calc(100% - 64px); display: grid; place-items: center; }
 .v-video video { max-height: 100%; max-width: 100%; border-radius: var(--round); cursor: pointer; }
 .v-prog { position: absolute; left: 50%; bottom: -14px; width: min(100%, 340px); transform: translateX(-50%); height: 2px; background: var(--grid); }
 .v-prog i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--blue); width: 0; }
 .v-play { position: absolute; left: 12px; bottom: 12px; background: var(--bg); padding: 4px 12px; font-size: 12px; }
 @media (max-width: 900px) {
-  #field { top: 300px; height: calc(100% - 300px); }
+  #field { top: 236px; height: calc(100% - 236px - 56px); }
+  .read .m-cover { max-width: 72%; }
   .m-hero .m-line { margin-top: 22px; }
 }
