@@ -1,7 +1,7 @@
 /* Bhanu Pratap · portfolio.
    Look: Swiss poster in grey on pure white, huge tight grotesk, small spec rows on a thin grid.
    Blue is the live colour (hover, current, selected). Orange is a small mark only (asterisks, the date).
-   Motion: UI moves in whole 12 fps frames (steps()). Only layout glides and the 3D camera is smooth. Nothing bounces. */
+   Motion: everything glides. One decelerating curve, three durations, no overshoot. */
 
 @property --dot { syntax: "<length>"; inherits: false; initial-value: 0px; }
 
@@ -20,13 +20,12 @@
 
 :root {
   --left: 300px; --right: 360px; --bar: 54px; --gap: 20px;
-  /* Motion identity. One clock: 12 fps, so every UI move lands on a whole 83ms frame.
-     Palette: quick = 1 frame (feedback), standard = 3 frames (cards, entrances), slow = 6 frames (page and theme).
-     Signature curve for the few smooth moves (layout glide): snappy decelerate, no overshoot. */
-  --frame: 83ms; --quick: 83ms; --standard: 250ms; --slow: 500ms;
-  --step4: steps(4, jump-start);
+  /* Motion identity. One curve (a soft decelerate, no overshoot) and three durations:
+     quick 180ms (hover, press), standard 480ms (entrances), slow 640ms (page and theme). Staggers 45ms, capped at 5. */
+  --quick: 180ms; --standard: 480ms; --slow: 640ms; --stagger: 45ms;
+  --out: cubic-bezier(.16,1,.3,1);
   --snap: cubic-bezier(.2,0,0,1);
-  --glide: 240ms var(--snap);
+  --glide: 420ms var(--out);
   --sans: "Inter Tight", "Helvetica Neue", Helvetica, Arial, sans-serif;
   --rule: 1px solid var(--line);
   --round: 6px;
@@ -57,16 +56,16 @@ img, video, canvas { display: block; max-width: 100%; }
 /* Registration squares */
 .reg { position: absolute; width: 9px; height: 9px; background: var(--black); z-index: 3; pointer-events: none; }
 
-/* ---------- Hover: halftone dots fill in four frames ---------- */
+/* ---------- Hover: halftone dots swell in ---------- */
 .dots { --dot: 0px;
   background-image: radial-gradient(circle, var(--blue) calc(var(--dot) - .5px), transparent var(--dot));
   background-size: 5px 5px;
-  transition: --dot calc(var(--frame) * 4) var(--step4), color 0s calc(var(--frame) * 2); }
+  transition: --dot 260ms var(--out), color 160ms var(--out) 60ms; }
 .dots:hover, .dots:focus-visible, .dots[aria-current="page"], .dots[aria-pressed="true"] { --dot: 3.9px; color: var(--on-blue); }
 
 /* Pills: outlined, round, an arrow when it goes somewhere */
 .pill { display: inline-flex; align-items: center; gap: 10px; border: 1.5px solid var(--ink); border-radius: 999px; padding: 7px 16px 7px; color: var(--ink); font-weight: 600; font-size: 14px; }
-.pill svg { width: 34px; height: 12px; transition: transform calc(var(--frame) * 2) steps(2, jump-end); transform-origin: left center; }
+.pill svg { width: 34px; height: 12px; transition: transform var(--quick) var(--out); transform-origin: left center; }
 .pill:hover svg { transform: scaleX(1.35); }
 .pill:active, .btn:active, .icon-btn:active { transform: translateY(1px); }
 .btns { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
@@ -116,7 +115,7 @@ img, video, canvas { display: block; max-width: 100%; }
 #field { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
 #field.dragging { cursor: grabbing; }
 .stage-specs { position: absolute; left: 0; right: 0; top: 0; padding: 14px 20px 12px; display: flex; justify-content: space-between; color: var(--ink); pointer-events: none; z-index: 2; background: var(--bg); border-bottom: var(--rule); }
-.stage .hint { position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 20px 14px; background: var(--bg); border-top: var(--rule); max-width: none !important; font-size: 13px; color: var(--ink); pointer-events: none; max-width: 330px; z-index: 2; }
+.stage .hint { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; padding: 12px 20px 14px; background: var(--bg); border-top: var(--rule); max-width: none !important; font-size: 13px; color: var(--ink); pointer-events: none; max-width: 330px; z-index: 2; }
 .stage .vert { position: absolute; right: 12px; top: 62px; bottom: 62px; display: flex; flex-direction: column; justify-content: space-between; color: var(--ink); pointer-events: none; z-index: 2; }
 .tag-follow { position: absolute; z-index: 5; pointer-events: none; background: var(--bg); color: var(--ink); border: 1.5px solid var(--ink); border-radius: 12px;
   padding: 8px 12px 9px; font-size: 12.5px; line-height: 1.25; max-width: 280px; display: none; font-weight: 500; }
@@ -141,11 +140,11 @@ img, video, canvas { display: block; max-width: 100%; }
 .card .kind { margin-top: 4px; }
 .card h3 { margin: 6px 0 0; font-size: 28px; font-weight: 600; letter-spacing: -.055em; line-height: .9; }
 .card .stat { position: absolute; left: 10px; bottom: 10px; z-index: 2; background: transparent; color: #fff; border: 1.5px solid #fff; border-radius: 999px; padding: 4px 10px; font-size: 12px; font-weight: 600; }
-.card .pic { transition: transform calc(var(--frame) * 2) steps(2, jump-end), outline-color 0s; outline: 3px solid transparent; outline-offset: 4px; }
+.card .pic { transition: transform 320ms var(--out), outline-color var(--quick) var(--out); outline: 3px solid transparent; outline-offset: 4px; }
 .card:hover .pic { transform: translateY(-5px); }
 .card:hover .pic, .card[aria-current="true"] .pic { outline-color: var(--blue); }
-.card:active .pic { transform: translateY(-2px); transition-duration: 0s; }
-.card h3 { transition: transform calc(var(--frame) * 2) steps(2, jump-end); }
+.card:active .pic { transform: translateY(-2px); transition-duration: 80ms; }
+.card h3 { transition: transform 320ms var(--out); }
 .card:hover h3 { transform: translateX(4px); }
 
 /* Covers always print in full colour. */
@@ -268,32 +267,32 @@ img, video, canvas { display: block; max-width: 100%; }
 
 .wipe { position: fixed; inset: 0; z-index: 100; pointer-events: none; }
 
-/* Stop-motion entrance: hidden, overshoot, settle, on whole frames */
-@keyframes pop { 0% { opacity: 0; transform: translateY(10px); } 34% { opacity: 1; transform: translateY(-3px); } 67%, 100% { opacity: 1; transform: none; } }
-.pop { animation: pop calc(var(--frame) * 3) steps(1, end) both; animation-delay: var(--d, 0ms); }
+/* Entrance: rise and settle, no overshoot */
+@keyframes pop { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+.pop { animation: pop var(--standard) var(--out) both; animation-delay: var(--d, 0ms); }
 
-/* Page swap: the hero (title) lands first, then the numbers, then the reading. One frame apart, from the same direction. */
-@keyframes rise { 0% { opacity: 0; transform: translateY(18px); } 34% { opacity: 1; transform: translateY(-4px); } 67%, 100% { opacity: 1; transform: none; } }
-.enter > * { animation: rise calc(var(--frame) * 3) steps(1, end) both; }
+/* Page swap: the hero (title) lands first, then the numbers, then the reading, from the same direction. */
+@keyframes rise { from { opacity: 0; transform: translateY(22px); } to { opacity: 1; transform: none; } }
+.enter > * { animation: rise var(--standard) var(--out) both; }
 .enter > :nth-child(1) { animation-delay: 0ms; }
-.enter > :nth-child(2), .enter > :nth-child(3) { animation-delay: calc(var(--frame) * 1); }
-.enter > :nth-child(4) { animation-delay: calc(var(--frame) * 2); }
-.enter > :nth-child(5) { animation-delay: calc(var(--frame) * 3); }
-.enter > :nth-child(n+6) { animation-delay: calc(var(--frame) * 4); }
-/* the big title also tightens in: tracking closes over 3 frames, like type being set */
-@keyframes set { 0% { letter-spacing: -.02em; } 34% { letter-spacing: -.05em; } 67%, 100% { letter-spacing: -.065em; } }
-.enter h1.big, .grid-title.enter-title { animation: rise calc(var(--frame) * 3) steps(1, end) both, set calc(var(--frame) * 3) steps(1, end) both; }
+.enter > :nth-child(2), .enter > :nth-child(3) { animation-delay: var(--stagger); }
+.enter > :nth-child(4) { animation-delay: calc(var(--stagger) * 2); }
+.enter > :nth-child(5) { animation-delay: calc(var(--stagger) * 3); }
+.enter > :nth-child(n+6) { animation-delay: calc(var(--stagger) * 4); }
+/* the big title also tightens in, like type being set */
+@keyframes set { from { letter-spacing: -.03em; } to { letter-spacing: -.065em; } }
+.enter h1.big, .grid-title.enter-title { animation: rise var(--slow) var(--out) both, set var(--slow) var(--out) both; }
 
-/* Viewer: heavy, so no overshoot. Scales up from 96% in 3 frames; the backdrop arrives a frame later. */
-@keyframes open { 0% { opacity: 0; transform: scale(.96); } 34% { opacity: 1; transform: scale(.985); } 67%, 100% { opacity: 1; transform: none; } }
-@keyframes shade { 0% { opacity: 0; } 50% { opacity: .5; } 100% { opacity: 1; } }
-.viewer[open] { animation: open calc(var(--frame) * 3) steps(1, end) both; }
-.viewer[open]::backdrop { animation: shade calc(var(--frame) * 2) steps(1, end) var(--frame) both; }
-.v-media { animation: rise calc(var(--frame) * 3) steps(1, end) both; }
+/* Viewer: heavy, so no overshoot. Scales up from 96%; the backdrop fades in underneath. */
+@keyframes open { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes shade { from { opacity: 0; } to { opacity: 1; } }
+.viewer[open] { animation: open 420ms var(--out) both; }
+.viewer[open]::backdrop { animation: shade 320ms var(--snap) both; }
+.v-media { animation: rise var(--standard) var(--out) 60ms both; }
 
-.feed .item .pic { transition: transform calc(var(--frame) * 2) steps(2, jump-end); }
+.feed .item .pic { transition: transform 320ms var(--out); }
 .feed .item:hover .pic { transform: translateY(-4px); }
-.feed .item h3 { transition: transform calc(var(--frame) * 2) steps(2, jump-end); }
+.feed .item h3 { transition: transform 320ms var(--out); }
 .feed .item:hover h3 { transform: translateX(4px); }
 
 .vert span, .vert-specs span { writing-mode: vertical-rl; white-space: nowrap; }
@@ -322,8 +321,8 @@ img, video, canvas { display: block; max-width: 100%; }
   .did > div { grid-template-columns: 1fr; gap: 4px; }
   .reels { grid-template-columns: 1fr 1fr; }
   .stage .vert, .stage-specs, .stage .hint { display: none; }
-  .m-hero { display: block; position: absolute; left: 0; right: 0; top: 0; z-index: 3; padding: 14px 16px 18px; pointer-events: none;
-    background: linear-gradient(var(--bg) 78%, transparent); color: var(--ink); }
+  .m-hero { display: block; position: absolute; left: 0; right: 0; top: 0; z-index: 3; padding: 14px 16px 18px; background: var(--bg); border-bottom: var(--rule); pointer-events: none;
+    color: var(--ink); }
   .m-hero a, .m-hero .m-go { pointer-events: auto; }
   .m-hero .specs { justify-content: space-between; margin-bottom: 18px; }
   .m-hero .big { display: block; font-size: 25vw; line-height: .78; }
@@ -331,9 +330,9 @@ img, video, canvas { display: block; max-width: 100%; }
   .m-hero .art { color: var(--accent); font-size: .26em; vertical-align: top; margin-left: 4px; }
   .m-hero .m-line { margin: 14px 0 12px; font-size: 17px; font-weight: 600; letter-spacing: -.03em; }
   .m-hero .m-go { display: flex; gap: 6px; }
-  .m-hero > * { animation: rise calc(var(--frame) * 3) steps(1, end) both; }
-  .m-hero > :nth-child(2) { animation-delay: var(--frame); }
-  .m-hero > :nth-child(n+3) { animation-delay: calc(var(--frame) * 2); }
+  .m-hero > * { animation: rise var(--standard) var(--out) both; }
+  .m-hero > :nth-child(2) { animation-delay: var(--stagger); }
+  .m-hero > :nth-child(n+3) { animation-delay: calc(var(--stagger) * 2); }
   .is-section .m-hero { display: none; }
   .viewer[open] { grid-template-columns: 1fr; grid-template-rows: 1fr auto; width: 100vw; height: 100dvh; max-width: none; max-height: none; border-radius: 0; }
   .v-side { max-height: 42vh; }

@@ -1,5 +1,5 @@
-import { createField } from "./field.js";
-import { poster, posterURL, preparePosters, COLOURS } from "./posters.js";
+import { createField } from "./field.js?v=5";
+import { poster, posterURL, preparePosters, COLOURS } from "./posters.js?v=5";
 
 const S = window.SITE;
 const $ = (s, el = document) => el.querySelector(s);
@@ -89,7 +89,7 @@ function buildFeed() {
   if (!list.length) { feed.append(h(`<p class="empty">Nothing here with that word in it. Yet.</p>`)); return; }
   list.forEach((p, i) => {
     const big = false;
-    const el = h(`<a class="item ${big ? "lead-item" : ""} pop" style="--d:${Math.min(i, 5) * 83}ms" href="#/${p.section}/${p.id}">
+    const el = h(`<a class="item ${big ? "lead-item" : ""} pop" style="--d:${Math.min(i, 5) * 45}ms" href="#/${p.section}/${p.id}">
       <div class="pic ${picturesOf(p)[0].kind !== "poster" ? "print" : ""}"></div>
       <div><div class="specs"><span>${esc(SECTIONS[p.section])}</span><span>${dot(p.sort)}</span>${p.star ? '<span class="star">*</span>' : ""}</div>
       <h3>${esc(p.title)}</h3>
@@ -111,7 +111,7 @@ function buildGrid(sec, current) {
   if (grid.dataset.sec !== sec) {
     grid.innerHTML = ""; grid.dataset.sec = sec;
     list.forEach((p, i) => {
-      const el = h(`<a class="card pop" style="--d:${Math.min(i, 5) * 83}ms" href="#/${sec}/${p.id}" data-id="${p.id}">
+      const el = h(`<a class="card pop" style="--d:${Math.min(i, 5) * 45}ms" href="#/${sec}/${p.id}" data-id="${p.id}">
         <div class="pic ${picturesOf(p)[0].kind !== "poster" ? "print" : ""}">${p.stat ? `<span class="stat">${esc(p.stat[0])}</span>` : ""}</div>
         <div class="row specs"><span>${count(i + 1)}</span><span>${dot(p.sort)}</span></div>
         <h3>${esc(p.title)}</h3><div class="specs kind">${esc(p.kind)}</div></a>`);
@@ -299,20 +299,20 @@ function setTheme(name, from) {
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const apply = () => { root.dataset.theme = name; localStorage.setItem("theme", name); field?.setTheme(themeColours()); $("#theme-label").textContent = THEMES.find(t => t[0] === name)[1]; };
   if (reduce || !from) return apply();
-  // the new colour spreads out of the button, a frame at a time
+  // the new colour spreads out of the button in one smooth decelerating wipe
   const r = from.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
   const probe = document.createElement("div"); probe.dataset.theme = name; probe.style.display = "none"; document.body.append(probe);
   const bg = getComputedStyle(probe).getPropertyValue("--bg"); probe.remove();
   const wipe = h(`<div class="wipe"></div>`); wipe.style.background = bg; document.body.append(wipe);
-  const R = Math.hypot(innerWidth, innerHeight), steps = 6;
-  let i = 0;
-  const id = setInterval(() => {
-    i++; const t = i / steps, e = 1 - (1 - t) * (1 - t) * (1 - t);
-    wipe.style.clipPath = `circle(${e * R}px at ${x}px ${y}px)`;
-    if (i === steps) { apply(); }
-    if (i > steps) { clearInterval(id); wipe.remove(); }
-  }, 83);
+  const R = Math.hypot(innerWidth, innerHeight), DUR = 640, t0 = performance.now();
   wipe.style.clipPath = `circle(0px at ${x}px ${y}px)`;
+  const step = now => {
+    const t = Math.min(1, (now - t0) / DUR), e = 1 - Math.pow(1 - t, 4);
+    wipe.style.clipPath = `circle(${e * R}px at ${x}px ${y}px)`;
+    if (t < 1) return requestAnimationFrame(step);
+    apply(); requestAnimationFrame(() => wipe.remove());
+  };
+  requestAnimationFrame(step);
 }
 
 /* ---------- Pickers ---------- */
@@ -365,7 +365,7 @@ async function boot() {
   const tag = $("#tag");
   try {
     field = createField($("#field"), items, {
-      theme: themeColours(), copies: 1,
+      theme: themeColours(),
       onHover: it => { tag.style.display = it ? "block" : "none"; if (it) tag.innerHTML = `<b>${esc(it.title)}</b>${esc(it.p.section === "work" ? it.p.meta : SECTIONS[it.p.section] + " · " + it.p.kind)}`; },
       onMove: (x, y) => { tag.style.left = x + 18 + "px"; tag.style.top = y + 16 + "px"; },
       onPick: it => openViewer(it.p, it.k)
