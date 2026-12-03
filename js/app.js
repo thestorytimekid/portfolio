@@ -1,0 +1,392 @@
+import { createField } from "./field.js";
+import { poster, posterURL, preparePosters } from "./posters.js";
+
+const S = window.SITE;
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const h = (html) => { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstElementChild; };
+const esc = (s = "") => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const fmtDate = d => { const [y, m] = d.split("-"); return m ? `${MONTHS[+m - 1]} ${y}` : y; };
+const media = id => `media/${id}`;
+
+/* ---------- One list of everything ---------- */
+const WORK_SORT = { mmh: "2026-08", bartlett: "2026-06", brooks: "2026-05", maple: "2025-10", aakash: "2025-06" };
+const SECTIONS = { work: "Work", fiction: "Fiction", ideas: "Ideas" };
+// a cover that reads at thumbnail size, where the first frame doesn't
+const COVER = { mmh: "mmh_DO1GOtSDOZD" };
+const dot = d => (d || "").replace("-", ".");
+const count = n => String(n).padStart(2, "0");
+
+const pieces = [
+  ...S.work.map(w => ({
+    section: "work", id: w.id, title: w.client, kind: w.kind, sub: w.show, sort: WORK_SORT[w.id] || "2025-01",
+    meta: [w.kind, w.years].filter(Boolean).join(" · "), star: ["bartlett", "maple"].includes(w.id), data: w,
+    cover: w.reels?.[0]?.id || w.posts?.[0]?.id || (w.id === "maple" ? null : w.beforeAfter?.[1]?.[0]),
+    stat: w.hero
+  })),
+  ...S.fiction.map(f => ({ section: "fiction", id: f.id, title: f.title, kind: f.kind, sub: f.line, sort: f.date, meta: `${f.kind} · ${fmtDate(f.date)}`, data: f })),
+  ...S.ideas.map(f => ({ section: "ideas", id: f.id, title: f.title, kind: f.kind, sub: f.line, sort: f.date, meta: `${f.kind} · ${fmtDate(f.date)}`, data: f }))
+];
+const byKey = new Map(pieces.map(p => [`${p.section}/${p.id}`, p]));
+
+// The pictures of a piece, in order: reels, posts, before and after, or its poster
+function picturesOf(p) {
+  const d = p.data;
+  if (p.section !== "work") return [{ kind: "poster", p, cap: d.line }];
+  const out = [];
+  (d.reels || []).forEach(r => out.push({ kind: "reel", id: r.id, cap: r.cap, num: r.num, ig: r.ig }));
+  (d.posts || []).forEach(r => out.push({ kind: "post", id: r.id, cap: r.cap, num: r.num, ig: r.ig }));
+  (d.beforeAfter || []).forEach(([id, cap]) => out.push({ kind: "post", id, cap }));
+  if (!out.length) out.push({ kind: "poster", p, cap: d.lede });
+  return out;
+}
+
+// Maple has no pictures of its own: give it a code-made cover like the fiction and ideas
+const maple = pieces.find(p => p.id === "maple");
+if (maple) maple.data.poster = { words: ["$300", "TO", "$63."], mark: "target" };
+
+function coverEl(p, opts = {}) {
+  const pics = picturesOf(p);
+  const first = pics[0];
+  if (first.kind === "poster") {
+    const img = new Image(); img.alt = ""; img.src = posterURL(p.data, p.section === "work" ? "work" : p.section); img.decoding = "async";
+    return img;
+  }
+  const img = new Image(); img.alt = ""; img.loading = "lazy"; img.decoding = "async"; img.src = media((COVER[p.id] || first.id) + ".jpg");
+  img.className = "mono";
+  return img;
+}
+
+/* ---------- Left: the folding menu ---------- */
+function buildTree() {
+  const tree = $("#tree");
+  const groups = Object.entries(SECTIONS).map(([key, label]) => {
+    const list = pieces.filter(p => p.section === key);
+    return `<details ${key !== "ideas" ? "open" : ""} data-sec="${key}">
+      <summary class="dots"><span class="box"></span>${label}<span class="count">${count(list.length)}</span></summary>
+      <a class="dots" href="#/${key}">All ${label.toLowerCase()}<span class="count">${count(list.length)}</span></a>
+      ${list.map(p => `<a class="dots" href="#/${key}/${p.id}">${esc(p.title)}<span class="count">${dot(p.sort)}</span></a>`).join("")}
+    </details>`;
+  }).join("");
+  tree.innerHTML = `<a class="home dots" href="#/">Home</a>${groups}
+    <details data-sec="about"><summary class="dots"><span class="box"></span>About</summary>
+      <a class="dots" href="#/about">About me</a><a class="dots" href="#/about">CV</a><a class="dots" href="mailto:${S.email}">Email me</a></details>`;
+}
+
+/* ---------- Right: contents list ---------- */
+const state = { filter: "all", order: "new", q: "" };
+function buildFeed() {
+  let list = pieces.filter(p => state.filter === "all" || p.section === state.filter);
+  if (state.q) { const q = state.q.toLowerCase(); list = list.filter(p => (p.title + p.sub + p.kind).toLowerCase().includes(q)); }
+  list.sort((a, b) => state.order === "new" ? ((+!!b.star) - (+!!a.star)) || b.sort.localeCompare(a.sort) : a.sort.localeCompare(b.sort));
+  const feed = $("#feed");
+  feed.innerHTML = "";
+  if (!list.length) { feed.append(h(`<p class="empty">Nothing here with that word in it. Yet.</p>`)); return; }
+  list.forEach((p, i) => {
+    const big = i < 2;
+    const el = h(`<a class="item ${big ? "lead-item" : ""} pop" style="--d:${Math.min(i, 5) * 83}ms" href="#/${p.section}/${p.id}">
+      <div class="pic ${picturesOf(p)[0].kind !== "poster" ? "print" : ""}"></div>
+      <div><div class="specs"><span>${esc(SECTIONS[p.section])}</span><span>${dot(p.sort)}</span>${p.star ? '<span class="star">*</span>' : ""}</div>
+      <h3>${esc(p.title)}</h3>
+      <div class="specs"><span>${esc(p.kind)}</span></div>
+      ${p.stat ? `<span class="num">${esc(p.stat[0])} ${esc(p.stat[1])}</span>` : ""}</div></a>`);
+    $(".pic", el).append(coverEl(p));
+    feed.append(el);
+  });
+}
+
+/* ---------- Centre: section grid ---------- */
+function buildGrid(sec, current) {
+  const list = pieces.filter(p => p.section === sec).sort((a, b) => b.sort.localeCompare(a.sort));
+  const gt = $("#grid-title"), was = gt.dataset.sec;
+  gt.innerHTML = `${(SECTIONS[sec] || "About").toLowerCase()}<sup>(${count(list.length)})</sup>`;
+  if (was !== sec) { gt.dataset.sec = sec; gt.classList.remove("enter-title"); void gt.offsetWidth; gt.classList.add("enter-title"); }
+  $("#grid-crumbs").innerHTML = `<a href="#/">Home</a> / ${SECTIONS[sec] || "About"}`;
+  const grid = $("#grid");
+  if (grid.dataset.sec !== sec) {
+    grid.innerHTML = ""; grid.dataset.sec = sec;
+    list.forEach((p, i) => {
+      const el = h(`<a class="card pop" style="--d:${Math.min(i, 5) * 83}ms" href="#/${sec}/${p.id}" data-id="${p.id}">
+        <div class="pic ${picturesOf(p)[0].kind !== "poster" ? "print" : ""}">${p.stat ? `<span class="stat">${esc(p.stat[0])}</span>` : ""}</div>
+        <div class="row specs"><span>${count(i + 1)}</span><span>${esc(p.kind)}</span><span>${dot(p.sort)}</span></div>
+        <h3>${esc(p.title)}</h3></a>`);
+      $(".pic", el).prepend(coverEl(p));
+      grid.append(el);
+    });
+  }
+  $$(".card", grid).forEach(c => c.setAttribute("aria-current", String(c.dataset.id === current)));
+}
+
+/* ---------- Right: reading ---------- */
+function facts(rows) {
+  return `<dl class="facts">${rows.filter(r => r[1]).map(([k, v]) => `<div><dt>${esc(k)}</dt><span class="lead"></span><dd>${esc(v)}</dd></div>`).join("")}</dl>`;
+}
+
+function reelHTML(r, i, kind = "reel") {
+  return `<div class="reel ${kind === "post" ? "post" : ""}" data-i="${i}">
+    <div class="frame">${kind === "reel" ? `<video muted loop playsinline preload="none" poster="${media(r.id + ".jpg")}" data-src="${media(r.id + ".mp4")}"></video><span class="play">▶</span>` : `<img loading="lazy" src="${media(r.id + ".jpg")}" alt="">`}</div>
+    <div class="cap">${esc(r.cap)}</div>${r.num ? `<span class="num">${esc(r.num)}</span>` : ""}</div>`;
+}
+
+const vert = rows => `<div class="vert-specs">${rows.map(r => `<span>${esc(r)}</span>`).join("")}</div>`;
+const topSpecs = (crumbs, right) => `<div class="specs top"><span class="crumbs">${crumbs}</span><span>${right}</span></div>`;
+
+function readWork(p) {
+  const w = p.data;
+  let x = topSpecs(`<a href="#/">Home</a> / <a href="#/work">Work</a> / ${esc(w.client)}`, dot(p.sort)) +
+    vert([`K56 · #6F6F6F`, w.kind, w.years || dot(p.sort)]) +
+    `<h1 class="big">${esc(w.client.toLowerCase())}<sup>(${esc(w.kind)})</sup></h1>
+    <div class="specs"><span>${esc(w.show)}</span><span>${esc(w.role || "")}</span><span>${esc(w.years || "")}</span></div>`;
+  if (w.hero) x += `<div class="hero-stat"><span class="n big">${esc(w.hero[0])}</span><span class="w">${esc(w.hero[1])}</span></div>`;
+  const firstPic = picturesOf(p)[0];
+  x += `<div class="m-cover pic print">${firstPic.kind === "poster" ? `<img src="${posterURL(w, "work")}" alt="">` : `<img class="mono" src="${media((COVER[p.id] || firstPic.id) + ".jpg")}" alt="">`}</div>`;
+  x += `<p class="lede">${esc(w.lede)}</p><div class="rule"></div>`;
+  if (w.id === "maple" && w.curve) {
+    const max = Math.max(...w.curve.map(c => c[1]));
+    x += `<div class="curve">${w.curve.map(([l, v]) => `<div><span class="v big">$${v}</span><div class="bar-b" style="height:${(v / max) * 150}px"></div><span class="lab">${esc(l)}</span></div>`).join("")}</div>`;
+  }
+  x += `<h2 class="big">what i did</h2><div class="did">${w.did.map(([a, b]) => `<div><b>${esc(a)}</b><span>${esc(b)}</span></div>`).join("")}</div>`;
+  if (w.reels?.length) x += `<h2 class="big">the ${w.reels.length > 1 ? "clips" : "reel"}</h2><div class="reels">${w.reels.map((r, i) => reelHTML(r, i)).join("")}</div>`;
+  if (w.posts?.length) x += `<h2 class="big">the posts</h2><div class="reels">${w.posts.map((r, i) => reelHTML(r, (w.reels?.length || 0) + i, "post")).join("")}</div>`;
+  if (w.beforeAfter) x += `<h2 class="big">day one, day sixty</h2><div class="ba">${w.beforeAfter.map(([id, cap]) => `<figure><img src="${media(id + ".jpg")}" alt="${esc(cap)}"><figcaption>${esc(cap)}</figcaption></figure>`).join("")}</div>`;
+  if (w.stats?.length) x += `<h2 class="big">in numbers</h2><div class="stats">${w.stats.map(([n, l]) => `<div><span class="n big">${esc(n)}</span><span class="w">${esc(l)}</span></div>`).join("")}</div>`;
+  if (w.aside) x += `<div class="note"><span class="stars">* * *</span><p>${esc(w.aside)}</p></div>`;
+  x += facts([["Client", w.client], ["Role", w.role], ["Kind", w.kind], ["When", w.years]]);
+  const links = [...(w.ads || []).map(([l, u]) => [l, u])];
+  if (links.length) x += `<div class="btns">${links.map(([l, u]) => `<a class="btn dots" href="${u}" target="_blank" rel="noopener">${esc(l)} <span class="arr">↗</span></a>`).join("")}</div>`;
+  if (S.dated && (w.reels?.length || w.posts?.length)) x += `<p class="spec" style="margin-top:18px">${esc(S.dated)}</p>`;
+  return x;
+}
+
+function readPiece(p) {
+  const d = p.data, sec = SECTIONS[p.section];
+  return topSpecs(`<a href="#/">Home</a> / <a href="#/${p.section}">${sec}</a> / ${esc(d.title)}`, dot(d.date)) +
+    vert([`K56 · #6F6F6F`, d.kind, dot(d.date)]) +
+    `<h1 class="big ${d.title.length > 18 ? "long" : ""}">${esc(d.title.toLowerCase())}<sup>(${esc(d.kind)})</sup></h1>
+    <div class="cover-big poster-big" data-i="0"></div>
+    <p class="lede">${esc(d.line)}</p><div class="rule"></div>
+    <div class="cols">${d.body.map(b => `<p>${esc(b)}</p>`).join("")}</div>
+    ${facts(d.facts)}`;
+}
+
+function readAbout() {
+  return topSpecs(`<a href="#/">Home</a> / About`, "2026.12") +
+    vert([`K56 · #6F6F6F`, S.line, "Delhi · anywhere"]) +
+    `<h1 class="big">${esc(S.name.toLowerCase())}<sup>(about)</sup></h1>
+    <div class="specs"><span>${esc(S.line)}</span></div>
+    <p class="lede">${esc(S.bio)}</p><div class="rule"></div>
+    <p>${esc(S.cvIntro)}</p>
+    <h2 class="big">what i do</h2><div class="chips">${S.skills.map(s => `<span>${esc(s)}</span>`).join("")}</div>
+    <h2 class="big">who i've made things for</h2><div class="chips">${S.clients.map(s => `<span>${esc(s)}</span>`).join("")}</div>
+    <h2 class="big">tools</h2><div class="chips">${S.tools.map(s => `<span>${esc(s)}</span>`).join("")}</div>
+    <h2 class="big">beyond work</h2><p>${esc(S.beyond)}</p><p>${esc(S.learned)}</p>
+    <div class="note"><span class="stars">* * *</span><p>${esc(S.contact)}</p></div>
+    <div class="btns"><a class="btn dots" href="mailto:${S.email}">${esc(S.email)} <span class="arr">↗</span></a></div>`;
+}
+
+function showRead(p) {
+  const box = $("#read-in");
+  box.innerHTML = p === "about" ? readAbout() : p.section === "work" ? readWork(p) : readPiece(p);
+  $("#read").scrollTop = 0;
+  box.classList.remove("enter"); void box.offsetWidth; box.classList.add("enter");
+  if (p !== "about" && p.section !== "work") {
+    const pb = $(".poster-big", box); pb.append(poster(p.data, p.section).cloneNode ? clonePoster(p) : "");
+    pb.addEventListener("click", () => openViewer(p, 0));
+  }
+  if (p !== "about" && p.section === "work") wireReels(box, p);
+}
+function clonePoster(p) { const img = new Image(); img.src = posterURL(p.data, p.section); img.alt = p.data.title; return img; }
+
+function wireReels(box, p) {
+  $$(".reel", box).forEach(el => {
+    const v = $("video", el);
+    if (v) {
+      el.addEventListener("mouseenter", () => { if (!v.src) v.src = v.dataset.src; v.play().catch(() => {}); });
+      el.addEventListener("mouseleave", () => v.pause());
+    }
+    el.addEventListener("click", () => openViewer(p, +el.dataset.i));
+  });
+}
+
+/* ---------- Viewer ---------- */
+const viewer = { p: null, i: 0 };
+function openViewer(p, i = 0) {
+  viewer.p = p; viewer.i = i;
+  const dlg = $("#viewer");
+  const pics = picturesOf(p);
+  $("#v-strip").innerHTML = pics.map((x, k) => `<button class="${x.kind === "reel" ? "" : "wide"}" data-k="${k}" aria-label="Picture ${k + 1}"></button>`).join("");
+  $$("#v-strip button").forEach((b, k) => { const x = pics[k]; b.append(x.kind === "poster" ? clonePoster(p) : Object.assign(new Image(), { src: media(x.id + ".jpg"), alt: "" })); b.onclick = () => showPic(k); });
+  if (!dlg.open) dlg.showModal();
+  showPic(i);
+}
+function showPic(k) {
+  const p = viewer.p, pics = picturesOf(p); k = (k + pics.length) % pics.length; viewer.i = k;
+  const x = pics[k], box = $("#v-pic");
+  $$("video", box).forEach(v => v.pause());
+  $$(".v-media", box).forEach(n => n.remove());
+  let m;
+  if (x.kind === "reel") { m = h(`<video class="v-media" controls autoplay playsinline loop poster="${media(x.id + ".jpg")}" src="${media(x.id + ".mp4")}"></video>`); }
+  else if (x.kind === "poster") { m = clonePoster(p); m.className = "v-media"; }
+  else { m = h(`<img class="v-media" src="${media(x.id + ".jpg")}" alt="">`); }
+  box.prepend(m);
+  $$("#v-strip button").forEach((b, j) => b.setAttribute("aria-current", String(j === k)));
+  $$("#v-strip button")[k]?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  const d = p.data;
+  const rows = p.section === "work"
+    ? [["Client", d.client], ["Kind", d.kind], ["Numbers", x.num], ["Picture", `${k + 1} of ${pics.length}`]]
+    : [["Kind", d.kind], ["When", fmtDate(d.date)], ...d.facts.slice(0, 2)];
+  $("#v-side").innerHTML = `<div class="specs"><span>${esc(SECTIONS[p.section])}</span><span>${dot(p.sort)}</span></div>
+    <h2 class="big">${esc(p.title.toLowerCase())}</h2>
+    <div class="specs"><span>${esc(p.meta)}</span></div>
+    ${p.stat ? `<div class="v-stat big">${esc(p.stat[0])}</div><div class="v-stat-w">${esc(p.stat[1])}</div>` : ""}
+    <p class="cap">${esc(x.cap || "")}</p>${facts(rows)}
+    <div class="btns">${x.ig ? `<a class="btn dots" href="${x.ig}" target="_blank" rel="noopener">Watch on Instagram <span class="arr">↗</span></a>` : ""}
+      <a class="btn dots" href="#/${p.section}/${p.id}">The whole story <span class="arr">→</span></a></div>
+    <div class="count">${k + 1} of ${pics.length}</div>`;
+}
+
+/* ---------- Routes ---------- */
+let field;
+function route() {
+  const [, sec, id] = (location.hash.replace(/^#/, "") || "/").split("/");
+  const app = $("#app");
+  $("#viewer").open && $("#viewer").close();
+  $$("#tree a").forEach(a => a.setAttribute("aria-current", a.getAttribute("href") === (location.hash || "#/") ? "page" : "false"));
+  if (!sec) {
+    app.classList.remove("is-section", "is-reading");
+    field?.start();
+    document.title = `${S.name} · writer and director`;
+    return;
+  }
+  app.classList.add("is-section");
+  if (sec === "about") {
+    buildGrid("work", null); $("#grid-title").textContent = "About"; showRead("about");
+  } else {
+    const list = pieces.filter(p => p.section === sec);
+    const p = byKey.get(`${sec}/${id}`) || list.sort((a, b) => b.sort.localeCompare(a.sort))[0];
+    buildGrid(sec, p.id); showRead(p);
+    $(`#tree details[data-sec="${sec}"]`)?.setAttribute("open", "");
+    document.title = `${p.title} · ${S.name}`;
+  }
+  app.classList.toggle("is-reading", !!id || sec === "about");
+  field?.stop();
+}
+
+/* ---------- Themes ---------- */
+const THEMES = [["white", "White"], ["grey", "Grey"], ["black", "Black"]];
+function themeColours() {
+  const cs = getComputedStyle(document.documentElement);
+  const v = n => cs.getPropertyValue(n).trim();
+  return { bg: v("--bg"), ink: v("--ink"), blue: v("--blue"), print: v("--print") };
+}
+function setTheme(name, from) {
+  const root = document.documentElement;
+  if (root.dataset.theme === name) return;
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const apply = () => { root.dataset.theme = name; localStorage.setItem("theme", name); field?.setTheme(themeColours()); $("#theme-label").textContent = THEMES.find(t => t[0] === name)[1]; };
+  if (reduce || !from) return apply();
+  // the new colour spreads out of the button, a frame at a time
+  const r = from.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+  const probe = document.createElement("div"); probe.dataset.theme = name; probe.style.display = "none"; document.body.append(probe);
+  const bg = getComputedStyle(probe).getPropertyValue("--bg"); probe.remove();
+  const wipe = h(`<div class="wipe"></div>`); wipe.style.background = bg; document.body.append(wipe);
+  const R = Math.hypot(innerWidth, innerHeight), steps = 6;
+  let i = 0;
+  const id = setInterval(() => {
+    i++; const t = i / steps, e = 1 - (1 - t) * (1 - t) * (1 - t);
+    wipe.style.clipPath = `circle(${e * R}px at ${x}px ${y}px)`;
+    if (i === steps) { apply(); }
+    if (i > steps) { clearInterval(id); wipe.remove(); }
+  }, 83);
+  wipe.style.clipPath = `circle(0px at ${x}px ${y}px)`;
+}
+
+/* ---------- Pickers ---------- */
+function picker(root, options, current, onPick) {
+  const btn = $("button", root), menu = $(".pick-menu", root);
+  menu.innerHTML = options.map(([v, l], i) => `<button class="dots" data-v="${v}" aria-pressed="${v === current}">${l}<span class="key">${root.dataset.keys ? `[${i + 1}]` : ""}</span></button>`).join("");
+  btn.onclick = e => { e.stopPropagation(); $$(".pick-menu.open").forEach(m => m !== menu && m.classList.remove("open")); menu.classList.toggle("open"); };
+  $$("button", menu).forEach(b => b.onclick = e => {
+    e.stopPropagation(); menu.classList.remove("open");
+    $$("button", menu).forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+    onPick(b.dataset.v, btn);
+  });
+}
+document.addEventListener("click", () => $$(".pick-menu.open").forEach(m => m.classList.remove("open")));
+
+/* ---------- Boot ---------- */
+async function boot() {
+  const saved = localStorage.getItem("theme");
+  if (saved && THEMES.some(t => t[0] === saved)) document.documentElement.dataset.theme = saved;
+  $("#theme-label").textContent = THEMES.find(t => t[0] === document.documentElement.dataset.theme)[1];
+  try { await Promise.all([document.fonts.load("700 100px 'Inter Tight'"), document.fonts.load("600 100px 'Inter Tight'"), document.fonts.load("500 20px 'Inter Tight'")]); } catch {}
+
+  buildTree();
+  const postersReady = preparePosters(pieces.filter(p => picturesOf(p)[0].kind === "poster").map(p => [p.data, p.section]));
+  $("#bio").innerHTML = `<b>${esc(S.line.replace(/\.$/, ""))}.</b> ${esc(S.bio)}`;
+  const live = () => { const d = new Date(); $("#clock").textContent = `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, "0")}.${String(d.getDate()).padStart(2, "0")}`; };
+  live();
+  $("#stage-count").textContent = `${count(pieces.length)} pieces`;
+  $("#email").href = `mailto:${S.email}`;
+  $("#m-line").textContent = S.line;
+
+  picker($("#pick-filter"), [["all", "All"], ["work", "Work"], ["fiction", "Fiction"], ["ideas", "Ideas"]], "all", v => {
+    state.filter = v; $("#pick-filter > button").firstChild.textContent = { all: "All", work: "Work", fiction: "Fiction", ideas: "Ideas" }[v]; buildFeed(); field?.filter(v);
+  });
+  picker($("#pick-order"), [["new", "Newest first"], ["old", "Oldest first"]], "new", v => {
+    state.order = v; $("#pick-order > button").firstChild.textContent = v === "new" ? "Newest first" : "Oldest first"; buildFeed();
+  });
+  picker($("#pick-theme"), THEMES, document.documentElement.dataset.theme, (v, btn) => setTheme(v, btn));
+
+  // field items: every picture of every piece
+  const items = [];
+  // frames that read as a blur at field size stay on their page but leave the field
+  const FIELD_SKIP = new Set(["mmh_DOvSTHYiFup"]);
+  pieces.forEach(p => picturesOf(p).forEach((x, k) => {
+    if (FIELD_SKIP.has(x.id)) return;
+    if (x.kind === "poster") items.push({ id: p.id, section: p.section, title: p.title, kind: p.meta, canvas: poster(p.data, p.section), ar: .8, p, k, weight: 1.15 });
+    else items.push({ id: `${p.id}-${k}`, section: p.section, title: p.title, kind: x.cap, img: media(x.id + ".jpg"), video: x.kind === "reel" ? media(x.id + ".mp4") : null, ar: x.kind === "reel" ? .5625 : (x.id.includes("aakash") ? .97 : .8), p, k, weight: p.star && k === 0 ? 1.6 : 1 });
+  }));
+  const tag = $("#tag");
+  try {
+    field = createField($("#field"), items, {
+      theme: themeColours(), copies: 1,
+      onHover: it => { tag.style.display = it ? "block" : "none"; if (it) tag.innerHTML = `<b>${esc(it.title)}</b>${esc(it.p.section === "work" ? it.p.meta : SECTIONS[it.p.section] + " · " + it.p.kind)}`; },
+      onMove: (x, y) => { tag.style.left = x + 18 + "px"; tag.style.top = y + 16 + "px"; },
+      onPick: it => openViewer(it.p, it.k)
+    });
+    if (!location.hash || location.hash === "#/") field.start();
+  } catch (e) { console.warn("No 3D field:", e); $("#field").replaceWith(h(`<p class="hint">The floating field needs WebGL. Everything else is in the menu.</p>`)); }
+
+  // tools and bar
+  $("#btn-sides").onclick = () => $("#app").classList.toggle("no-sides");
+  $("#btn-open").onclick = () => $$("#tree details").forEach(d => d.open = true);
+  $("#btn-shut").onclick = () => $$("#tree details").forEach(d => d.open = false);
+  $("#btn-speed").onclick = e => e.currentTarget.setAttribute("aria-pressed", String(field?.toggleSpeed()));
+  $("#btn-sky").onclick = () => field?.newSky();
+  $("#btn-full").onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
+  $("#btn-search").onclick = () => { const q = prompt("Search everything:", state.q); if (q !== null) { state.q = q.trim(); location.hash = "#/"; buildFeed(); } };
+  $("#v-close").onclick = () => $("#viewer").close();
+  $("#v-prev").onclick = () => showPic(viewer.i - 1);
+  $("#v-next").onclick = () => showPic(viewer.i + 1);
+  $("#viewer").addEventListener("close", () => $$("#viewer video").forEach(v => v.pause()));
+  $("#m-menu").onclick = () => $(".side.left").classList.toggle("open");
+  $(".side.left").addEventListener("click", e => { if (e.target.closest("a")) $(".side.left").classList.remove("open"); });
+
+  addEventListener("keydown", e => {
+    if (e.target.closest("input, textarea") || e.metaKey || e.ctrlKey) return;
+    if ($("#viewer").open) { if (e.key === "ArrowLeft") showPic(viewer.i - 1); if (e.key === "ArrowRight") showPic(viewer.i + 1); return; }
+    const k = e.key.toLowerCase();
+    if (k === "t") $("#btn-speed").click();
+    else if (k === "r") field?.newSky();
+    else if (k === "s") $("#app").classList.toggle("no-sides");
+    else if (/^[1-3]$/.test(k)) setTheme(THEMES[+k - 1][0], $("#pick-theme > button"));
+  });
+
+  addEventListener("hashchange", route);
+  await postersReady; buildFeed();
+  route();
+  document.addEventListener("visibilitychange", () => { if (document.hidden) field?.stop(); else if (!$("#app").classList.contains("is-section")) field?.start(); });
+}
+boot();
