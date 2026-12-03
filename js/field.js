@@ -19,7 +19,7 @@ void main() {
   // rounded corners, and a thin ink rule round the edge
   vec2 hs = vec2(aspect, 1.0) * .5;
   vec2 p = (vUv - .5) * vec2(aspect, 1.0);
-  float r = .05;
+  float r = .016;
   float d = length(max(abs(p) - hs + r, 0.0)) - r;
   float aa = fwidth(d) * 1.2;
   float inside = 1.0 - smoothstep(-aa, aa, d);
@@ -42,7 +42,10 @@ void main() {
 }`;
 
 const FPS = 12, FRAME = 1 / FPS;
-const BOX = { x: 8.5, y: 5, near: -7, far: -30, gone: -5 };
+const BOX = { near: -11, far: -34, gone: -8.5 };
+// an even spread with no clumps: each new card takes the next point of a low-discrepancy sequence
+function halton(i, b) { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; }
+const TAN = Math.tan((48 / 2) * Math.PI / 180);
 
 export function createField(canvas, items, opts = {}) {
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -56,7 +59,7 @@ export function createField(canvas, items, opts = {}) {
   const loader = new THREE.TextureLoader();
   const texCache = new Map();
   let theme = opts.theme;
-  scene.fog = new THREE.Fog(theme.bg, 18, 44);
+  scene.fog = new THREE.Fog(theme.bg, 400, 500); // effectively off: depth reads through size, never through fading
 
   const plane = new THREE.PlaneGeometry(1, 1);
 
@@ -74,9 +77,12 @@ export function createField(canvas, items, opts = {}) {
   let seed = 7;
   const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
 
+  let spawn = 1;
   function place(c, z) {
-    c.g.position.set((rnd() * 2 - 1) * BOX.x, (rnd() * 2 - 1) * BOX.y, z ?? (BOX.far + rnd() * (BOX.near - BOX.far)));
-    const s = (0.75 + rnd() * 0.7) * (c.it.weight || 1);
+    // a fixed spot on screen (u, v in -1..1); the card flies straight at the camera from there
+    c.u = halton(spawn, 2) * 2 - 1; c.v = halton(spawn, 3) * 2 - 1; spawn++;
+    c.g.position.z = z ?? (BOX.far + rnd() * (BOX.near - BOX.far));
+    const s = (0.8 + rnd() * 0.5) * (c.it.weight || 1);
     c.base = s; c.rot = (rnd() - .5) * .22;
     // Swiss: everything sits square to the grid. No tilt.
     c.rot = 0; c.g.rotation.set(0, 0, 0);
@@ -192,6 +198,10 @@ export function createField(canvas, items, opts = {}) {
       if (c.g.position.z > BOX.gone) { place(c, BOX.far); c.born = t; }
       // fade out as it passes the camera, so nothing swamps the screen
       const near = Math.min(1, Math.max(0, (BOX.gone - c.g.position.z) / .6));
+      // keep the whole card inside the frame at its depth
+      const d = -c.g.position.z, hh = d * TAN, hw = hh * camera.aspect, sc = c.g.scale.x || c.base;
+      c.g.position.x = c.u * Math.max(0, hw * .96 - c.w * sc / 2);
+      c.g.position.y = c.v * Math.max(0, hh * .86 - c.h * sc / 2) - hh * .02;
       c.pic.material.uniforms.alpha.value = near * (c.dim ?? 1);
     }
 
@@ -234,7 +244,7 @@ export function createField(canvas, items, opts = {}) {
     get running() { return running; },
     toggleSpeed() { fast = !fast; speedT = reduce ? 0 : fast ? 5.5 : .55; return fast; },
     newSky() {
-      seed = Math.floor(Math.random() * 1e6) + 1; const t = (performance.now() - start) / 1000;
+      seed = Math.floor(Math.random() * 1e6) + 1; spawn = 1 + Math.floor(Math.random() * 500); const t = (performance.now() - start) / 1000;
       cards.forEach((c, i) => { place(c); c.born = t + (i % 12) * FRAME * .5 + Math.random() * .4; });
     },
     setTheme(th) {

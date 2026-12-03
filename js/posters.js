@@ -7,7 +7,7 @@ const cache = new Map();
 export const BLUE = "#0A5CFF", WHITE = "#FFFFFF", BLACK = "#0A0A0A", ORANGE = "#FF5F1F";
 // one strong ground per piece, with the ink that reads best on it
 const INKY = "#161616";
-const COLOURS = {
+export const COLOURS = {
   destined: [INKY, WHITE], paperman: ["#FFD60A", INKY], nightin: [BLUE, WHITE], merchant: ["#E8261C", WHITE],
   altar: [INKY, WHITE], picture: [WHITE, BLUE], aim: ["#FF4FA3", INKY], jazz: ["#00B8D9", INKY],
   zoning: ["#FFD60A", INKY], grape: ["#7A2BD9", WHITE], lead: ["#B8BCC2", INKY], journey: [BLUE, WHITE], maple: ["#0B8F4D", WHITE]

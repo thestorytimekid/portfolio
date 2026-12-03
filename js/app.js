@@ -1,5 +1,5 @@
 import { createField } from "./field.js";
-import { poster, posterURL, preparePosters } from "./posters.js";
+import { poster, posterURL, preparePosters, COLOURS } from "./posters.js";
 
 const S = window.SITE;
 const $ = (s, el = document) => el.querySelector(s);
@@ -84,7 +84,7 @@ function buildFeed() {
   feed.innerHTML = "";
   if (!list.length) { feed.append(h(`<p class="empty">Nothing here with that word in it. Yet.</p>`)); return; }
   list.forEach((p, i) => {
-    const big = i < 2;
+    const big = false;
     const el = h(`<a class="item ${big ? "lead-item" : ""} pop" style="--d:${Math.min(i, 5) * 83}ms" href="#/${p.section}/${p.id}">
       <div class="pic ${picturesOf(p)[0].kind !== "poster" ? "print" : ""}"></div>
       <div><div class="specs"><span>${esc(SECTIONS[p.section])}</span><span>${dot(p.sort)}</span>${p.star ? '<span class="star">*</span>' : ""}</div>
@@ -109,8 +109,8 @@ function buildGrid(sec, current) {
     list.forEach((p, i) => {
       const el = h(`<a class="card pop" style="--d:${Math.min(i, 5) * 83}ms" href="#/${sec}/${p.id}" data-id="${p.id}">
         <div class="pic ${picturesOf(p)[0].kind !== "poster" ? "print" : ""}">${p.stat ? `<span class="stat">${esc(p.stat[0])}</span>` : ""}</div>
-        <div class="row specs"><span>${count(i + 1)}</span><span>${esc(p.kind)}</span><span>${dot(p.sort)}</span></div>
-        <h3>${esc(p.title)}</h3></a>`);
+        <div class="row specs"><span>${count(i + 1)}</span><span>${dot(p.sort)}</span></div>
+        <h3>${esc(p.title)}</h3><div class="specs kind">${esc(p.kind)}</div></a>`);
       $(".pic", el).prepend(coverEl(p));
       grid.append(el);
     });
@@ -135,16 +135,16 @@ const topSpecs = (crumbs, right) => `<div class="specs top"><span class="crumbs"
 function readWork(p) {
   const w = p.data;
   let x = topSpecs(`<a href="#/">Home</a> / <a href="#/work">Work</a> / ${esc(w.client)}`, dot(p.sort)) +
-    vert([`K56 · #6F6F6F`, w.kind, w.years || dot(p.sort)]) +
+    vert([`Work · ${count(S.work.findIndex(x => x.id === w.id) + 1)}/${count(S.work.length)}`, w.kind, w.years || dot(p.sort)]) +
     `<h1 class="big">${esc(w.client.toLowerCase())}<sup>(${esc(w.kind)})</sup></h1>
     <div class="specs"><span>${esc(w.show)}</span><span>${esc(w.role || "")}</span><span>${esc(w.years || "")}</span></div>`;
   if (w.hero) x += `<div class="hero-stat"><span class="n big">${esc(w.hero[0])}</span><span class="w">${esc(w.hero[1])}</span></div>`;
   const firstPic = picturesOf(p)[0];
-  x += `<div class="m-cover pic print">${firstPic.kind === "poster" ? `<img src="${posterURL(w, "work")}" alt="">` : `<img class="mono" src="${media((COVER[p.id] || firstPic.id) + ".jpg")}" alt="">`}</div>`;
-  x += `<p class="lede">${esc(w.lede)}</p><div class="rule"></div>`;
+  x += `<p class="lede">${esc(w.lede)}</p>`;
+  x += `<div class="m-cover pic print">${firstPic.kind === "poster" ? `<img src="${posterURL(w, "work")}" alt="">` : `<img class="mono" src="${media((COVER[p.id] || firstPic.id) + ".jpg")}" alt="">`}</div><div class="rule"></div>`;
   if (w.id === "maple" && w.curve) {
     const max = Math.max(...w.curve.map(c => c[1]));
-    x += `<div class="curve">${w.curve.map(([l, v]) => `<div><span class="v big">$${v}</span><div class="bar-b" style="height:${(v / max) * 150}px"></div><span class="lab">${esc(l)}</span></div>`).join("")}</div>`;
+    x += `<div class="curve">${w.curve.map(([l, v]) => `<div><span class="v big">$${v}</span><div class="bar-b" style="height:${(v / max) * 150}px;background:${(COLOURS[w.id] || [])[0] || "var(--ink)"}"></div><span class="lab">${esc(l)}</span></div>`).join("")}</div>`;
   }
   x += `<h2 class="big">what i did</h2><div class="did">${w.did.map(([a, b]) => `<div><b>${esc(a)}</b><span>${esc(b)}</span></div>`).join("")}</div>`;
   if (w.reels?.length) x += `<h2 class="big">the ${w.reels.length > 1 ? "clips" : "reel"}</h2><div class="reels">${w.reels.map((r, i) => reelHTML(r, i)).join("")}</div>`;
@@ -162,17 +162,18 @@ function readWork(p) {
 function readPiece(p) {
   const d = p.data, sec = SECTIONS[p.section];
   return topSpecs(`<a href="#/">Home</a> / <a href="#/${p.section}">${sec}</a> / ${esc(d.title)}`, dot(d.date)) +
-    vert([`K56 · #6F6F6F`, d.kind, dot(d.date)]) +
+    vert([`${sec} · ${count(pieces.filter(x => x.section === p.section).findIndex(x => x.id === p.id) + 1)}/${count(pieces.filter(x => x.section === p.section).length)}`, d.kind, dot(d.date)]) +
     `<h1 class="big ${d.title.length > 18 ? "long" : ""}">${esc(d.title.toLowerCase())}<sup>(${esc(d.kind)})</sup></h1>
+    <div class="specs"><span>${esc(sec)}</span><span>${esc(d.kind)}</span><span>${dot(d.date)}</span><span>${Math.max(1, Math.round(d.body.join(" ").split(/\s+/).length / 200))} min read</span></div>
     <div class="cover-big poster-big" data-i="0"></div>
-    <p class="lede">${esc(d.line)}</p><div class="rule"></div>
-    <div class="cols">${d.body.map(b => `<p>${esc(b)}</p>`).join("")}</div>
-    ${facts(d.facts)}`;
+    <p class="lede">${esc(d.line)}</p>
+    ${facts(d.facts)}<div class="rule"></div>
+    <div class="cols">${d.body.map(b => `<p>${esc(b)}</p>`).join("")}</div>`;
 }
 
 function readAbout() {
   return topSpecs(`<a href="#/">Home</a> / About`, "2026.12") +
-    vert([`K56 · #6F6F6F`, S.line, "Delhi · anywhere"]) +
+    vert(["About", S.line, "2026"]) +
     `<h1 class="big">${esc(S.name.toLowerCase())}<sup>(about)</sup></h1>
     <div class="specs"><span>${esc(S.line)}</span></div>
     <p class="lede">${esc(S.bio)}</p><div class="rule"></div>
@@ -226,7 +227,14 @@ function showPic(k) {
   $$("video", box).forEach(v => v.pause());
   $$(".v-media", box).forEach(n => n.remove());
   let m;
-  if (x.kind === "reel") { m = h(`<video class="v-media" controls autoplay playsinline loop poster="${media(x.id + ".jpg")}" src="${media(x.id + ".mp4")}"></video>`); }
+  if (x.kind === "reel") {
+    m = h(`<div class="v-media v-video"><video autoplay playsinline loop poster="${media(x.id + ".jpg")}" src="${media(x.id + ".mp4")}"></video><span class="v-prog"><i></i></span><button class="v-play pill" aria-label="Play or pause">Pause</button></div>`);
+    const v = $("video", m), bar = $(".v-prog i", m), btn = $(".v-play", m);
+    const toggle = () => { v.paused ? v.play() : v.pause(); };
+    v.onclick = toggle; btn.onclick = toggle;
+    v.onplay = () => btn.textContent = "Pause"; v.onpause = () => btn.textContent = "Play";
+    v.ontimeupdate = () => { bar.style.width = (v.currentTime / v.duration * 100 || 0) + "%"; };
+  }
   else if (x.kind === "poster") { m = clonePoster(p); m.className = "v-media"; }
   else { m = h(`<img class="v-media" src="${media(x.id + ".jpg")}" alt="">`); }
   box.prepend(m);
@@ -346,7 +354,7 @@ async function boot() {
   pieces.forEach(p => picturesOf(p).forEach((x, k) => {
     if (FIELD_SKIP.has(x.id)) return;
     if (x.kind === "poster") items.push({ id: p.id, section: p.section, title: p.title, kind: p.meta, canvas: poster(p.data, p.section), ar: .8, p, k, weight: 1.15 });
-    else items.push({ id: `${p.id}-${k}`, section: p.section, title: p.title, kind: x.cap, img: media(x.id + ".jpg"), video: x.kind === "reel" ? media(x.id + ".mp4") : null, ar: x.kind === "reel" ? .5625 : (x.id.includes("aakash") ? .97 : .8), p, k, weight: p.star && k === 0 ? 1.6 : 1 });
+    else items.push({ id: `${p.id}-${k}`, section: p.section, title: p.title, kind: x.cap, img: media(x.id + ".jpg"), video: x.kind === "reel" ? media(x.id + ".mp4") : null, ar: x.kind === "reel" ? .5625 : (x.id.includes("aakash") ? .97 : .8), p, k, weight: p.star && k === 0 ? 1.3 : 1 });
   }));
   const tag = $("#tag");
   try {
