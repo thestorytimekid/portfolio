@@ -138,6 +138,7 @@ export function createField(canvas, items, opts = {}) {
 
   // ---------- textures: decoded off the main thread, small, put on the GPU one a frame ----------
   const uploads = [];
+  const aniso = gl.getExtension("EXT_texture_filter_anisotropic");   // looked up once, not per picture
   async function bitmapOf(it) {
     if (it.canvas) return createImageBitmap(it.canvas, { resizeWidth: Math.min(TEX_W, it.canvas.width), resizeQuality: "high" });
     const blob = await (await fetch(it.img)).blob();
@@ -160,8 +161,7 @@ export function createField(canvas, items, opts = {}) {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    const ext = gl.getExtension("EXT_texture_filter_anisotropic");
-    if (ext) gl.texParameterf(gl.TEXTURE_2D, ext.TEXTURE_MAX_ANISOTROPY_EXT, 4);
+    if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 4);
     bm.close?.();
     p.tex = t;
   }

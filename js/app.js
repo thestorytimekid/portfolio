@@ -105,7 +105,7 @@ function buildGrid(sec, current) {
   const list = pieces.filter(p => p.section === sec).sort((a, b) => b.sort.localeCompare(a.sort));
   const gt = $("#grid-title"), was = gt.dataset.sec;
   gt.innerHTML = `${(SECTIONS[sec] || "About").toLowerCase()}<sup>(${count(list.length)})</sup>`;
-  if (was !== sec) { gt.dataset.sec = sec; gt.classList.remove("enter-title"); void gt.offsetWidth; gt.classList.add("enter-title"); }
+  if (was !== sec) { gt.dataset.sec = sec; gt.classList.remove("enter-title"); requestAnimationFrame(() => gt.classList.add("enter-title")); }
   $("#grid-crumbs").innerHTML = `<a href="#/">Home</a> / ${SECTIONS[sec] || "About"}`;
   const grid = $("#grid");
   if (grid.dataset.sec !== sec) {
@@ -129,7 +129,7 @@ function facts(rows) {
 
 function reelHTML(r, i, kind = "reel") {
   return `<div class="reel ${kind === "post" ? "post" : ""}" data-i="${i}">
-    <div class="frame">${kind === "reel" ? `<video muted loop playsinline preload="none" poster="${media(r.id + ".jpg")}" data-src="${media(r.id + ".mp4")}"></video><span class="play">▶</span>` : `<img loading="lazy" src="${media(r.id + ".jpg")}" alt="">`}</div>
+    <div class="frame">${kind === "reel" ? `<img loading="lazy" decoding="async" src="${media(r.id + ".jpg")}" alt="" data-video="${media(r.id + ".mp4")}"><span class="play">▶</span>` : `<img loading="lazy" src="${media(r.id + ".jpg")}" alt="">`}</div>
     <div class="cap">${esc(r.cap)}</div>${r.num ? `<span class="num">${esc(r.num)}</span>` : ""}</div>`;
 }
 
@@ -194,21 +194,27 @@ function showRead(p) {
   const box = $("#read-in");
   box.innerHTML = p === "about" ? readAbout() : p.section === "work" ? readWork(p) : readPiece(p);
   $("#read").scrollTop = 0;
-  box.classList.remove("enter"); void box.offsetWidth; box.classList.add("enter");
+  // restart the entrance on the next frame, not by forcing a layout now
+  box.classList.remove("enter"); requestAnimationFrame(() => box.classList.add("enter"));
   if (p !== "about" && p.section !== "work") {
-    const pb = $(".poster-big", box); pb.append(poster(p.data, p.section).cloneNode ? clonePoster(p) : "");
+    const pb = $(".poster-big", box); pb.append(clonePoster(p));
     pb.addEventListener("click", () => openViewer(p, 0));
   }
   if (p !== "about" && p.section === "work") wireReels(box, p);
 }
-function clonePoster(p) { const img = new Image(); img.src = posterURL(p.data, p.section); img.alt = p.data.title; return img; }
+function clonePoster(p) { const img = new Image(); img.decoding = "async"; img.src = posterURL(p.data, p.section); img.alt = p.data.title; return img; }
 
 function wireReels(box, p) {
   $$(".reel", box).forEach(el => {
-    const v = $("video", el);
-    if (v) {
-      el.addEventListener("mouseenter", () => { if (!v.src) v.src = v.dataset.src; v.play().catch(() => {}); });
-      el.addEventListener("mouseleave", () => v.pause());
+    // a still until you point at it: the video element is only made then (six of them up front cost a dropped frame)
+    const still = $("img[data-video]", el);
+    if (still) {
+      let v = null;
+      el.addEventListener("mouseenter", () => {
+        if (!v) { v = Object.assign(document.createElement("video"), { muted: true, loop: true, playsInline: true, poster: still.src, src: still.dataset.video }); v.style.cssText = "position:absolute;inset:0"; still.after(v); }
+        v.play().catch(() => {});
+      });
+      el.addEventListener("mouseleave", () => v?.pause());
     }
     el.addEventListener("click", () => openViewer(p, +el.dataset.i));
   });
