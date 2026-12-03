@@ -73,8 +73,22 @@ img, video, canvas { display: block; max-width: 100%; }
 .btn .arr { font-weight: 700; }
 
 /* ---------- The frame ---------- */
-.app { position: fixed; inset: 0; display: grid; grid-template-columns: var(--left) 1fr var(--right); }
-.app.is-section { --right: min(48vw, 680px); }
+.app { position: fixed; inset: 0; display: grid; grid-template-columns: min(var(--left), 34vw) minmax(0, 1fr) min(var(--right), 52vw);
+  --left: var(--left-w, 300px); --right: var(--right-home, 360px); }
+.app.is-section { --right: var(--right-sec, min(48vw, 680px)); }
+/* Panes you can drag wider or narrower; double-click a border to put it back */
+.resizer { position: absolute; top: 0; bottom: 0; width: 10px; z-index: 6; cursor: col-resize; touch-action: none; }
+/* each handle leans away from the scrollbar beside its border */
+.resizer.l { left: calc(min(var(--left), 34vw) - 1.5px); } .resizer.r { right: calc(min(var(--right), 52vw) - 8.5px); }
+.resizer::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 1.5px; background: var(--blue); opacity: 0; transition: opacity var(--quick) var(--out); }
+.resizer:hover::after, .resizer:focus-visible::after, body.resizing .resizer.on::after { opacity: 1; }
+.resizer:focus-visible { outline: none; }
+body.resizing, body.resizing * { cursor: col-resize !important; user-select: none !important; }
+body.resizing .app { transition: none !important; }
+.app.no-sides .resizer { display: none; }
+.app.no-sides .side.left { z-index: 7; }
+/* with the panels hidden, their button stays where you can reach it */
+.app.no-sides #btn-sides { visibility: visible; position: fixed; left: 12px; bottom: 12px; z-index: 50; background: var(--bg); border: 1.5px solid var(--ink); }
 .app.no-sides { grid-template-columns: 0 1fr 0; }
 .app.no-sides .side { visibility: hidden; }
 .side { position: relative; background: var(--panel); min-width: 0; overflow: hidden; display: flex; flex-direction: column; z-index: 2; }
@@ -118,7 +132,6 @@ img, video, canvas { display: block; max-width: 100%; }
 .stage-specs { position: absolute; left: 0; right: 0; top: 0; padding: 14px 20px 12px; display: flex; justify-content: space-between; color: var(--ink); pointer-events: none; z-index: 2; background: var(--bg); border-bottom: var(--rule); }
 .stage .hint { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; padding: 12px 20px 14px; background: var(--bg); border-top: var(--rule); max-width: none !important; font-size: 13px; color: var(--ink); pointer-events: none; max-width: 330px; z-index: 2; }
 .stage .vert { position: absolute; right: 12px; top: 62px; bottom: 62px; display: flex; flex-direction: column; justify-content: space-between; color: var(--ink); pointer-events: none; z-index: 2; }
-  padding: 8px 12px 9px; font-size: 12.5px; line-height: 1.25; max-width: 280px; display: none; font-weight: 500; }
 
 /* Section grid */
 .grid-wrap { position: absolute; inset: 0; background: transparent; display: none; flex-direction: column; }
@@ -245,7 +258,7 @@ img, video, canvas { display: block; max-width: 100%; }
 .viewer::backdrop { background: var(--bg); }
 .viewer[open] { display: grid; grid-template-columns: 1fr 390px; grid-template-rows: 100%; }
 .v-main { display: grid; grid-template-rows: minmax(0, 1fr) 110px; min-width: 0; min-height: 0; border-right: var(--rule); }
-.v-pic { outline: none; position: relative; display: grid; place-items: center; overflow: hidden; min-height: 0;
+.v-pic { outline: none; position: relative; display: grid; place-items: center; overflow: hidden; min-height: 0; grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 64px 64px; }
 .v-pic video, .v-pic img, .v-pic canvas { max-height: calc(100% - 48px); max-width: calc(100% - 140px); width: auto; border-radius: var(--round); }
 .v-nav { position: absolute; top: 50%; width: 46px; height: 46px; margin-top: -23px; border: 1.5px solid var(--ink); border-radius: 99px; background: var(--bg); display: grid; place-items: center; font-weight: 700; }
@@ -335,6 +348,12 @@ img, video, canvas { display: block; max-width: 100%; }
   .viewer[open] { grid-template-columns: 1fr; grid-template-rows: 1fr auto; width: 100vw; height: 100dvh; max-width: none; max-height: none; border-radius: 0; }
   .v-side { max-height: 42vh; }
   .v-pic video, .v-pic img { max-width: calc(100% - 24px); }
+  .resizer { display: none; }
+  .stats .n { font-size: clamp(40px, 14vw, 72px); }
+  .hero-stat { flex-wrap: wrap; }
+  .hero-stat .n { font-size: min(110px, 27vw); }
+  .read .specs.top { gap: 12px; }
+  .read .specs.top .crumbs { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -347,7 +366,7 @@ img, video, canvas { display: block; max-width: 100%; }
 .hero-stat .w::before { content: "*"; color: var(--accent); font-weight: 700; font-size: 26px; display: block; line-height: .6; margin-bottom: 8px; }
 
 /* Viewer video: our own quiet controls instead of the browser's */
-.v-video { position: relative; height: calc(100% - 64px); display: grid; place-items: center; }
+.v-video { position: relative; height: calc(100% - 64px); width: 100%; display: grid; place-items: center; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
 .v-video video { max-height: 100%; max-width: 100%; border-radius: var(--round); cursor: pointer; }
 .v-prog { position: absolute; left: 50%; bottom: -14px; width: min(100%, 340px); transform: translateX(-50%); height: 2px; background: var(--grid); }
 .v-prog i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--blue); width: 0; }

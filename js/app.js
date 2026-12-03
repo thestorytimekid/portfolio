@@ -6,6 +6,8 @@ const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const h = (html) => { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstElementChild; };
 const esc = (s = "") => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+// storage can be blocked (private modes, strict cookie settings): never let that stop the site
+const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const fmtDate = d => { const [y, m] = d.split("-"); return m ? `${MONTHS[+m - 1]} ${y}` : y; };
 const media = id => `media/${id}`;
@@ -128,7 +130,7 @@ function facts(rows) {
 }
 
 function reelHTML(r, i, kind = "reel") {
-  return `<div class="reel ${kind === "post" ? "post" : ""}" data-i="${i}">
+  return `<div class="reel ${kind === "post" ? "post" : ""}" data-i="${i}" tabindex="0" role="button" aria-label="Open: ${esc(r.cap)}">
     <div class="frame">${kind === "reel" ? `<img loading="lazy" decoding="async" src="${media(r.id + ".jpg")}" alt="" data-video="${media(r.id + ".mp4")}"><span class="play">▶</span>` : `<img loading="lazy" src="${media(r.id + ".jpg")}" alt="">`}</div>
     <div class="cap">${esc(r.cap)}</div>${r.num ? `<span class="num">${esc(r.num)}</span>` : ""}</div>`;
 }
@@ -169,7 +171,7 @@ function readPiece(p) {
     vert([`${sec} · ${order(p)}`, d.kind, dot(d.date)]) +
     `<h1 class="big ${d.title.length > 18 ? "long" : ""}">${esc(d.title.toLowerCase())}<sup>(${esc(d.kind)})</sup></h1>
     <div class="specs"><span>${esc(sec)}</span><span>${esc(d.kind)}</span><span>${dot(d.date)}</span><span>${Math.max(1, Math.round(d.body.join(" ").split(/\s+/).length / 200))} min read</span></div>
-    <div class="cover-big poster-big" data-i="0"></div>
+    <div class="cover-big poster-big" data-i="0" tabindex="0" role="button" aria-label="Open the poster"></div>
     <p class="lede">${esc(d.line)}</p>
     ${facts(d.facts)}<div class="rule"></div>
     <div class="cols">${d.body.map(b => `<p>${esc(b)}</p>`).join("")}</div>`;
@@ -199,6 +201,7 @@ function showRead(p) {
   if (p !== "about" && p.section !== "work") {
     const pb = $(".poster-big", box); pb.append(clonePoster(p));
     pb.addEventListener("click", () => openViewer(p, 0));
+    pb.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openViewer(p, 0); } });
   }
   if (p !== "about" && p.section === "work") wireReels(box, p);
 }
@@ -217,6 +220,7 @@ function wireReels(box, p) {
       el.addEventListener("mouseleave", () => v?.pause());
     }
     el.addEventListener("click", () => openViewer(p, +el.dataset.i));
+    el.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openViewer(p, +el.dataset.i); } });
   });
 }
 
@@ -234,6 +238,7 @@ function openViewer(p, i = 0) {
 function showPic(k) {
   const p = viewer.p, pics = picturesOf(p); k = (k + pics.length) % pics.length; viewer.i = k;
   const x = pics[k], box = $("#v-pic");
+  $$(".v-nav", box).forEach(b => b.style.visibility = pics.length < 2 ? "hidden" : "");
   $$("video", box).forEach(v => v.pause());
   $$(".v-media", box).forEach(n => n.remove());
   let m;
@@ -253,7 +258,7 @@ function showPic(k) {
   const d = p.data;
   const rows = p.section === "work"
     ? [["Client", d.client], ["Kind", d.kind], ["Numbers", x.num], ["Picture", `${k + 1} of ${pics.length}`]]
-    : [["Kind", d.kind], ["When", fmtDate(d.date)], ...d.facts.slice(0, 2)];
+    : [["Kind", d.kind], ["When", fmtDate(d.date)], ...d.facts.filter(f => !["Kind", "When"].includes(f[0])).slice(0, 2)];
   if (p.section === "work") rows[2][0] = "This clip";
   $("#v-side").innerHTML = `<div class="specs"><span>${esc(SECTIONS[p.section])}</span><span>${dot(p.sort)}</span></div>
     <h2 class="big">${esc(p.title.toLowerCase())}</h2>
@@ -268,10 +273,12 @@ function showPic(k) {
 /* ---------- Routes ---------- */
 let field;
 function route() {
-  const [, sec, id] = (location.hash.replace(/^#/, "") || "/").split("/");
+  let [, sec, id] = (location.hash.replace(/^#/, "") || "/").split("/");
+  if (sec && sec !== "about" && !Object.hasOwn(SECTIONS, sec)) { history.replaceState(null, "", "#/"); sec = id = undefined; }
   const app = $("#app");
   $("#viewer").open && $("#viewer").close();
-  $$("#tree a").forEach(a => a.setAttribute("aria-current", a.getAttribute("href") === (location.hash || "#/") ? "page" : "false"));
+  let marked = false;
+  $$("#tree a").forEach(a => { const on = !marked && a.getAttribute("href") === (location.hash || "#/"); if (on) marked = true; a.setAttribute("aria-current", on ? "page" : "false"); });
   if (!sec) {
     app.classList.remove("is-section", "is-reading");
     field?.start();
@@ -280,13 +287,14 @@ function route() {
   }
   app.classList.add("is-section");
   if (sec === "about") {
-    buildGrid("work", null); $("#grid-title").textContent = "About"; showRead("about");
+    buildGrid("work", null); $("#grid-title").textContent = "About"; $("#grid-crumbs").innerHTML = `<a href="#/">Home</a> / About`; showRead("about");
+    document.title = `About · ${S.name}`;
   } else {
     const list = pieces.filter(p => p.section === sec);
     const p = byKey.get(`${sec}/${id}`) || list.sort((a, b) => b.sort.localeCompare(a.sort))[0];
     buildGrid(sec, p.id); showRead(p);
     $(`#tree details[data-sec="${sec}"]`)?.setAttribute("open", "");
-    document.title = `${p.title} · ${S.name}`;
+    document.title = `${id ? p.title : SECTIONS[sec]} · ${S.name}`;
   }
   app.classList.toggle("is-reading", !!id || sec === "about");
   field?.stop();
@@ -294,6 +302,7 @@ function route() {
 
 /* ---------- Themes ---------- */
 const THEMES = [["white", "White"], ["grey", "Grey"], ["black", "Black"]];
+function themeMeta() { const m = $('meta[name="theme-color"]'); if (m) m.content = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim(); }
 function themeColours() {
   const cs = getComputedStyle(document.documentElement);
   const v = n => cs.getPropertyValue(n).trim();
@@ -303,7 +312,7 @@ function setTheme(name, from) {
   const root = document.documentElement;
   if (root.dataset.theme === name) return;
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const apply = () => { root.dataset.theme = name; localStorage.setItem("theme", name); field?.setTheme(themeColours()); $("#theme-label").textContent = THEMES.find(t => t[0] === name)[1]; };
+  const apply = () => { root.dataset.theme = name; store.set("theme", name); themeMeta(); field?.setTheme(themeColours()); $("#theme-label").textContent = THEMES.find(t => t[0] === name)[1]; };
   if (reduce || !from) return apply();
   // the new colour spreads out of the button in one smooth decelerating wipe
   const r = from.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
@@ -318,24 +327,68 @@ function setTheme(name, from) {
   requestAnimationFrame(() => requestAnimationFrame(() => wipe.classList.add("go")));
 }
 
+/* ---------- Panes you can resize ---------- */
+// Drag the border of either side panel; double-click it to put it back; arrows move it when it has focus.
+// Widths are kept per panel (the right one separately for home and for reading pages).
+function panes() {
+  const app = $("#app");
+  let saved = {}; try { saved = JSON.parse(store.get("panes") || "{}") || {}; } catch {}
+  for (const [k, v] of Object.entries(saved)) app.style.setProperty(`--${k}`, v + "px");
+  const width = sel => $(sel).getBoundingClientRect().width;
+  const fit = (k, w) => {
+    const others = k === "left-w" ? width(".side.right") : width(".side.left");
+    const [lo, hi] = k === "left-w" ? [200, 520] : [280, 1000];
+    return Math.round(Math.max(lo, Math.min(hi, innerWidth - others - 260, w)));   // the middle keeps at least 260px
+  };
+  const save = () => store.set("panes", JSON.stringify(saved));
+  [[".side.left", 1], [".side.right", -1]].forEach(([sel, dir]) => {
+    const side = $(sel);
+    const key = () => dir > 0 ? "left-w" : app.classList.contains("is-section") ? "right-sec" : "right-home";
+    const set = w => { const k = key(); saved[k] = fit(k, w); app.style.setProperty(`--${k}`, saved[k] + "px"); };
+    const r = h(`<div class="resizer ${dir > 0 ? "l" : "r"}" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize this panel: drag, or use the arrow keys; double-click to reset" title="Drag to resize · double-click to reset"></div>`);
+    app.append(r);
+    r.addEventListener("pointerdown", e => {
+      if (e.button) return;
+      e.preventDefault(); r.setPointerCapture(e.pointerId);
+      const x0 = e.clientX, w0 = side.getBoundingClientRect().width;
+      document.body.classList.add("resizing"); r.classList.add("on");
+      const move = ev => set(w0 + (ev.clientX - x0) * dir);
+      const end = () => { r.removeEventListener("pointermove", move); document.body.classList.remove("resizing"); r.classList.remove("on"); save(); };
+      r.addEventListener("pointermove", move);
+      r.addEventListener("pointerup", end, { once: true });
+      r.addEventListener("pointercancel", end, { once: true });
+    });
+    r.addEventListener("dblclick", () => { const k = key(); delete saved[k]; app.style.removeProperty(`--${k}`); save(); });
+    r.addEventListener("keydown", e => {
+      const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (!d) return;
+      e.preventDefault(); e.stopPropagation(); set(side.getBoundingClientRect().width + d * dir * (e.shiftKey ? 64 : 16)); save();
+    });
+  });
+}
+
 /* ---------- Pickers ---------- */
 function picker(root, options, current, onPick) {
   const btn = $("button", root), menu = $(".pick-menu", root);
   menu.innerHTML = options.map(([v, l], i) => `<button class="dots" data-v="${v}" aria-pressed="${v === current}">${l}<span class="key">${root.dataset.keys ? `[${i + 1}]` : ""}</span></button>`).join("");
-  btn.onclick = e => { e.stopPropagation(); $$(".pick-menu.open").forEach(m => m !== menu && m.classList.remove("open")); menu.classList.toggle("open"); };
+  btn.setAttribute("aria-haspopup", "true"); btn.setAttribute("aria-expanded", "false");
+  btn.onclick = e => { e.stopPropagation(); shutMenus(menu); btn.setAttribute("aria-expanded", String(menu.classList.toggle("open"))); };
   $$("button", menu).forEach(b => b.onclick = e => {
-    e.stopPropagation(); menu.classList.remove("open");
+    e.stopPropagation(); shutMenus();
     $$("button", menu).forEach(x => x.setAttribute("aria-pressed", String(x === b)));
     onPick(b.dataset.v, btn);
   });
 }
-document.addEventListener("click", () => $$(".pick-menu.open").forEach(m => m.classList.remove("open")));
+function shutMenus(keep) { $$(".pick-menu.open").forEach(m => { if (m === keep) return; m.classList.remove("open"); m.parentElement.querySelector(":scope > button")?.setAttribute("aria-expanded", "false"); }); }
+document.addEventListener("click", () => shutMenus());
+document.addEventListener("keydown", e => { if (e.key === "Escape" && $(".pick-menu.open")) { const b = $(".pick-menu.open").parentElement.querySelector(":scope > button"); shutMenus(); b?.focus(); } });
 
 /* ---------- Boot ---------- */
 async function boot() {
-  const saved = localStorage.getItem("theme");
+  const saved = store.get("theme");
   if (saved && THEMES.some(t => t[0] === saved)) document.documentElement.dataset.theme = saved;
   $("#theme-label").textContent = THEMES.find(t => t[0] === document.documentElement.dataset.theme)[1];
+  themeMeta();
+  panes();
   try { await Promise.all([document.fonts.load("700 100px 'Inter Tight'"), document.fonts.load("600 100px 'Inter Tight'"), document.fonts.load("500 20px 'Inter Tight'")]); } catch {}
 
   buildTree();
@@ -365,12 +418,21 @@ async function boot() {
     if (x.kind === "poster") items.push({ id: p.id, section: p.section, title: p.title, kind: p.meta, canvas: poster(p.data, p.section), ar: .8, p, k, weight: 1.15 });
     else items.push({ id: `${p.id}-${k}`, section: p.section, title: p.title, kind: x.cap, img: media(x.id + ".jpg"), video: x.kind === "reel" ? media(x.id + ".mp4") : null, ar: x.kind === "reel" ? .5625 : (x.id.includes("aakash") ? .97 : .8), p, k, weight: p.star && k === 0 ? 1.3 : 1 });
   }));
+  const makeField = canvas => {
+    field = createField(canvas, items, { theme: themeColours(), onPick: it => openViewer(it.p, it.k) });
+    if (state.filter !== "all") field.filter(state.filter);
+    const home = !location.hash || location.hash === "#/";
+    if (home && !document.hidden) field.start();
+    // a phone or laptop can drop the graphics memory (sleep, switching apps): build the field again when it comes back
+    canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); field?.stop(); }, { once: true });
+    canvas.addEventListener("webglcontextrestored", () => {
+      field?.stop();   // the old field may have been restarted while the graphics were gone
+      const fresh = canvas.cloneNode(); fresh.classList.remove("over", "dragging"); canvas.replaceWith(fresh);
+      try { makeField(fresh); if ($("#app").classList.contains("is-section")) field.stop(); } catch (e) { console.warn("No 3D field:", e); }
+    }, { once: true });
+  };
   try {
-    field = createField($("#field"), items, {
-      theme: themeColours(),
-      onPick: it => openViewer(it.p, it.k)
-    });
-    if (!location.hash || location.hash === "#/") field.start();
+    makeField($("#field"));
   } catch (e) { console.warn("No 3D field:", e); $("#field").replaceWith(h(`<p class="hint">The floating field needs WebGL. Everything else is in the menu.</p>`)); }
 
   // tools and bar
@@ -385,11 +447,21 @@ async function boot() {
   $("#v-prev").onclick = () => showPic(viewer.i - 1);
   $("#v-next").onclick = () => showPic(viewer.i + 1);
   $("#viewer").addEventListener("close", () => $$("#viewer video").forEach(v => v.pause()));
-  $("#m-menu").onclick = () => $(".side.left").classList.toggle("open");
-  $(".side.left").addEventListener("click", e => { if (e.target.closest("a")) $(".side.left").classList.remove("open"); });
+  $("#v-side").addEventListener("click", e => { const a = e.target.closest('a[href^="#/"]'); if (a && a.getAttribute("href") === location.hash) $("#viewer").close(); });
+  const phoneMenu = open => { $(".side.left").classList.toggle("open", open); $("#m-menu").setAttribute("aria-expanded", String(open)); $("#m-menu").textContent = open ? "Close ▾" : "Menu ▴"; };
+  $("#m-menu").setAttribute("aria-expanded", "false");
+  $("#m-menu").onclick = e => { e.stopPropagation(); phoneMenu(!$(".side.left").classList.contains("open")); };
+  // a tap outside the open menu only shuts it: it doesn't also follow a link or pick a picture
+  let swallow = 0;
+  document.addEventListener("pointerdown", e => {
+    if (!$(".side.left").classList.contains("open") || e.target.closest(".side.left, #m-menu")) return;
+    e.preventDefault(); e.stopPropagation(); phoneMenu(false); swallow = e.timeStamp;
+  }, true);
+  document.addEventListener("click", e => { if (swallow && e.timeStamp - swallow < 800) { e.preventDefault(); e.stopPropagation(); } swallow = 0; }, true);
+  $(".side.left").addEventListener("click", e => { if (e.target.closest("a")) phoneMenu(false); });
 
   addEventListener("keydown", e => {
-    if (e.target.closest("input, textarea") || e.metaKey || e.ctrlKey) return;
+    if (e.target.closest?.("input, textarea") || e.metaKey || e.ctrlKey || e.altKey) return;
     if ($("#viewer").open) { if (e.key === "ArrowLeft") showPic(viewer.i - 1); if (e.key === "ArrowRight") showPic(viewer.i + 1); return; }
     const k = e.key.toLowerCase();
     if (k === "t") $("#btn-speed").click();
