@@ -10,9 +10,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400..800&display=swap">
-<link rel="stylesheet" href="css/site.css?v=5">
+<link rel="stylesheet" href="css/site.css?v=6">
 <meta name="theme-color" content="#FFFFFF">
-<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }</script>
 </head>
 <body>
 <div class="app" id="app">
@@ -36,11 +35,10 @@
   </aside>
 
   <main class="stage" aria-label="Every piece of work, floating">
-    <canvas id="field" aria-label="Every picture from every piece, floating towards you. Drag to look around, click one to open it."></canvas>
-    <div class="tag-follow" id="tag"></div>
-    <div class="stage-specs spec"><span id="stage-count">00 pieces</span><span>Work · Fiction · Ideas</span><span>Drag to look · Click to open</span></div>
+    <canvas id="field" aria-label="Every picture from every piece, floating in space. Drag to look round, scroll to fly, click one to open it." tabindex="0"></canvas>
+    <div class="stage-specs spec"><span id="stage-count">00 pieces</span><span>Work · Fiction · Ideas</span><span>Drag to look · Scroll to fly</span></div>
     <div class="vert spec"><span>Index · 2026</span><span>Work · Fiction · Ideas</span><span>Bhanu Pratap</span></div>
-    <p class="hint spec" id="hint">Everything I've made, drifting past. Hover to play it, click to open it.</p>
+    <p class="hint spec" id="hint">Everything I've made, floating in space. Drag to look round, scroll to fly, click a picture to open it.</p>
     <div class="m-hero" aria-hidden="false">
       <div class="specs"><span>Writer · Director</span><span>Portfolio</span><span>2026</span></div>
       <a class="big" href="#/"><span>bhanu</span><span>pratap<span class="art">*</span></span></a>
@@ -91,6 +89,6 @@
 
 <script src="data.js"></script>
 <script src="pieces.js"></script>
-<script type="module" src="js/app.js?v=5"></script>
+<script type="module" src="js/app.js?v=6"></script>
 </body>
 </html>

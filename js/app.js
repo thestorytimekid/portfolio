@@ -1,5 +1,5 @@
-import { createField } from "./field.js?v=5";
-import { poster, posterURL, preparePosters, COLOURS } from "./posters.js?v=5";
+import { createField } from "./field.js?v=6";
+import { poster, posterURL, preparePosters, COLOURS } from "./posters.js?v=6";
 
 const S = window.SITE;
 const $ = (s, el = document) => el.querySelector(s);
@@ -145,7 +145,7 @@ function readWork(p) {
   if (w.hero) x += `<div class="hero-stat"><span class="n big">${esc(w.hero[0])}</span><span class="w">${esc(w.hero[1])}</span></div>`;
   const firstPic = picturesOf(p)[0];
   x += `<p class="lede">${esc(w.lede)}</p>`;
-  x += `<div class="m-cover pic print">${firstPic.kind === "poster" ? `<img src="${posterURL(w, "work")}" alt="">` : `<img class="mono" src="${media((COVER[p.id] || firstPic.id) + ".jpg")}" alt="">`}</div><div class="rule"></div>`;
+  x += `<div class="m-cover pic print">${firstPic.kind === "poster" ? `<img decoding="async" src="${posterURL(w, "work")}" alt="">` : `<img class="mono" decoding="async" src="${media((COVER[p.id] || firstPic.id) + ".jpg")}" alt="">`}</div><div class="rule"></div>`;
   if (w.id === "maple" && w.curve) {
     const max = Math.max(...w.curve.map(c => c[1]));
     x += `<div class="curve">${w.curve.map(([l, v]) => `<div><span class="v big">$${v}</span><div class="bar-b" style="height:${(v / max) * 150}px;background:${(COLOURS[w.id] || [])[0] || "var(--ink)"}"></div><span class="lab">${esc(l)}</span></div>`).join("")}</div>`;
@@ -153,7 +153,7 @@ function readWork(p) {
   x += `<h2 class="big">what i did</h2><div class="did">${w.did.map(([a, b]) => `<div><b>${esc(a)}</b><span>${esc(b)}</span></div>`).join("")}</div>`;
   if (w.reels?.length) x += `<h2 class="big">the ${w.reels.length > 1 ? "clips" : "reel"}</h2><div class="reels">${w.reels.map((r, i) => reelHTML(r, i)).join("")}</div>`;
   if (w.posts?.length) x += `<h2 class="big">the posts</h2><div class="reels">${w.posts.map((r, i) => reelHTML(r, (w.reels?.length || 0) + i, "post")).join("")}</div>`;
-  if (w.beforeAfter) x += `<h2 class="big">day one, day sixty</h2><div class="ba">${w.beforeAfter.map(([id, cap]) => `<figure><img src="${media(id + ".jpg")}" alt="${esc(cap)}"><figcaption>${esc(cap)}</figcaption></figure>`).join("")}</div>`;
+  if (w.beforeAfter) x += `<h2 class="big">day one, day sixty</h2><div class="ba">${w.beforeAfter.map(([id, cap]) => `<figure><img loading="lazy" decoding="async" src="${media(id + ".jpg")}" alt="${esc(cap)}"><figcaption>${esc(cap)}</figcaption></figure>`).join("")}</div>`;
   if (w.stats?.length) x += `<h2 class="big">in numbers</h2><div class="stats">${w.stats.map(([n, l]) => `<div><span class="n big">${esc(n)}</span><span class="w">${esc(l)}</span></div>`).join("")}</div>`;
   if (w.aside) x += `<div class="note"><span class="stars">* * *</span><p>${esc(w.aside)}</p></div>`;
   x += facts([["Client", w.client], ["Role", w.role], ["Kind", w.kind], ["When", w.years]]);
@@ -303,16 +303,13 @@ function setTheme(name, from) {
   const r = from.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
   const probe = document.createElement("div"); probe.dataset.theme = name; probe.style.display = "none"; document.body.append(probe);
   const bg = getComputedStyle(probe).getPropertyValue("--bg"); probe.remove();
-  const wipe = h(`<div class="wipe"></div>`); wipe.style.background = bg; document.body.append(wipe);
-  const R = Math.hypot(innerWidth, innerHeight), DUR = 640, t0 = performance.now();
-  wipe.style.clipPath = `circle(0px at ${x}px ${y}px)`;
-  const step = now => {
-    const t = Math.min(1, (now - t0) / DUR), e = 1 - Math.pow(1 - t, 4);
-    wipe.style.clipPath = `circle(${e * R}px at ${x}px ${y}px)`;
-    if (t < 1) return requestAnimationFrame(step);
-    apply(); requestAnimationFrame(() => wipe.remove());
-  };
-  requestAnimationFrame(step);
+  const R = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  const wipe = h(`<div class="wipe"></div>`);
+  Object.assign(wipe.style, { background: bg, left: x - R + "px", top: y - R + "px", width: 2 * R + "px", height: 2 * R + "px" });
+  document.body.append(wipe);
+  let done = false; const end = () => { if (done) return; done = true; apply(); requestAnimationFrame(() => wipe.remove()); };
+  wipe.addEventListener("transitionend", end, { once: true }); setTimeout(end, 900);
+  requestAnimationFrame(() => requestAnimationFrame(() => wipe.classList.add("go")));
 }
 
 /* ---------- Pickers ---------- */
@@ -362,12 +359,9 @@ async function boot() {
     if (x.kind === "poster") items.push({ id: p.id, section: p.section, title: p.title, kind: p.meta, canvas: poster(p.data, p.section), ar: .8, p, k, weight: 1.15 });
     else items.push({ id: `${p.id}-${k}`, section: p.section, title: p.title, kind: x.cap, img: media(x.id + ".jpg"), video: x.kind === "reel" ? media(x.id + ".mp4") : null, ar: x.kind === "reel" ? .5625 : (x.id.includes("aakash") ? .97 : .8), p, k, weight: p.star && k === 0 ? 1.3 : 1 });
   }));
-  const tag = $("#tag");
   try {
     field = createField($("#field"), items, {
       theme: themeColours(),
-      onHover: it => { tag.style.display = it ? "block" : "none"; if (it) tag.innerHTML = `<b>${esc(it.title)}</b>${esc(it.p.section === "work" ? it.p.meta : SECTIONS[it.p.section] + " · " + it.p.kind)}`; },
-      onMove: (x, y) => { tag.style.left = x + 18 + "px"; tag.style.top = y + 16 + "px"; },
       onPick: it => openViewer(it.p, it.k)
     });
     if (!location.hash || location.hash === "#/") field.start();
