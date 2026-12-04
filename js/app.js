@@ -1,4 +1,4 @@
-import { createField } from "./field.js?v=6";
+import { createField } from "./field.js?v=7";
 import { poster, posterURL, preparePosters, COLOURS } from "./posters.js?v=6";
 
 const S = window.SITE;
@@ -419,9 +419,9 @@ async function boot() {
     else items.push({ id: `${p.id}-${k}`, section: p.section, title: p.title, kind: x.cap, img: media(x.id + ".jpg"), video: x.kind === "reel" ? media(x.id + ".mp4") : null, ar: x.kind === "reel" ? .5625 : (x.id.includes("aakash") ? .97 : .8), p, k, weight: p.star && k === 0 ? 1.3 : 1 });
   }));
   const makeField = canvas => {
-    // parallax noise, on trial: ?noise=dust or ?noise=grain (and &amt=0.2 to 1 for strength)
+    // parallax noise: paper grain by default; ?noise=dust or ?noise=off to compare, &amt=0.2 to 1 for strength
     const q = new URLSearchParams(location.search);
-    field = createField(canvas, items, { theme: themeColours(), onPick: it => openViewer(it.p, it.k), noise: q.get("noise") || "off", noiseAmt: q.has("amt") ? +q.get("amt") : undefined });
+    field = createField(canvas, items, { theme: themeColours(), onPick: it => openViewer(it.p, it.k), noise: q.get("noise") || "grain", noiseAmt: q.has("amt") ? +q.get("amt") : undefined });
     if (state.filter !== "all") field.filter(state.filter);
     const home = !location.hash || location.hash === "#/";
     if (home && !document.hidden) field.start();
